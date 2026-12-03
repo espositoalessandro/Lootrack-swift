@@ -8,10 +8,14 @@ struct AddTransactionView: View {
     private var transactionService
 
     @State
-    private var draft = TransactionDraft()
+    private var draft: TransactionDraft
 
     @State
     private var error: TransactionServiceError?
+
+    init(defaultCurrency: Currency) {
+        _draft = State(initialValue: TransactionDraft(currency: defaultCurrency))
+    }
 
     var body: some View {
         NavigationStack {
@@ -33,6 +37,7 @@ struct AddTransactionView: View {
                         Button("Save") {
                             save()
                         }
+                        .disabled(draft.parsedAmount == nil)
                     }
                 }
         }
@@ -46,15 +51,16 @@ struct AddTransactionView: View {
     }
 
     private func save() {
-        guard let amountInCents = draft.amountInCents
+        guard let amount = draft.parsedAmount,
+              let currency = draft.currency
         else {
             return
         }
 
         do {
             try transactionService.create(type: draft.type,
-                                          amountInCents:
-                                          amountInCents,
+                                          amount: amount,
+                                          currency: currency,
                                           note: draft.note,
                                           occurredOn:
                                           draft.occurredOn,

@@ -39,10 +39,10 @@ struct DashboardActivity {
         var monthlySpending: [Date: [UUID?: Int]] = [:]
         var spendingTotalsByCategory: [UUID?: Int] = [:]
 
-        for transaction in transactions where transaction.deletedAt == nil {
+        for transaction in transactions where transaction.deletedAt == nil && transaction.currencyCode == Currency.euro.code {
             guard let month = calendar.dateInterval(of: .month, for: transaction.occurredOn)?.start else { continue }
 
-            let amount = transaction.amountInCents
+            let amount = transaction.amount
 
             switch transaction.type {
             case .income:

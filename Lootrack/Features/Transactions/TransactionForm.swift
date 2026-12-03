@@ -183,7 +183,7 @@ struct TransactionForm: View {
             Form {
                 Section("Transaction") {
                     if quickAmountEntry {
-                        TransactionAmountInput(amount: $draft.amount,
+                        TransactionAmountInput(draft: $draft,
                                                focus: $focusedField)
                             .listRowSeparator(.hidden,
                                               edges: .bottom)

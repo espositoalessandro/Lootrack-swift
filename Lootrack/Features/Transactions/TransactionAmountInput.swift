@@ -1,135 +1,126 @@
-import Foundation
 import SwiftUI
 
 struct TransactionAmountInput: View {
-    @Binding var amount: String
+    @Binding var draft: TransactionDraft
 
     let focus: FocusState<TransactionFormField?>.Binding
 
-    @State private var rawDigits = ""
+    @Environment(\.locale)
+    private var locale
 
-    @Environment(AppSettings.self)
-    private var settings
+    @State private var isCurrencyPickerPresented = false
+    @State private var fieldBeforePicker: TransactionFormField?
 
-    private var amountInCents: Int {
-        Int(rawDigits) ?? 0
+    private var currency: Currency {
+        draft.currency ?? .euro
     }
 
-    private var integerPart: String {
-        String(amountInCents / 100)
+    private var hasInvalidAmount: Bool {
+        !draft.amount.isEmpty && draft.parsedAmount == nil
     }
 
-    private var decimalPart: String {
-        String(format: "%02d",
-               amountInCents % 100)
-    }
-
-    private var decimalSeparator: String {
-        settings.decimalSeparator
-    }
-
-    private var inputBinding: Binding<String> {
-        Binding(get: {
-                    rawDigits
-                },
-                set: { newValue in
-                    let digits = newValue.filter(\.isNumber)
-
-                    // More than enough for a personal-finance transaction,
-                    // and prevents overflowing Int through pathological input.
-                    rawDigits = String(digits.suffix(11))
-
-                    updateAmount()
-                })
+    private var precisionMessage: Text {
+        Text("Enter a new amount for \(currency.code).")
     }
 
     var body: some View {
-        ZStack {
-            // The actual text field exists only to receive keyboard input.
-            //
-            // The user never interacts with its textual representation:
-            // the formatted amount below is the real UI.
-            TextField("",
-                      text: inputBinding)
+        VStack(spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                amountButton
+                currencyButton
+            }
+            .monospacedDigit()
+
+            if hasInvalidAmount {
+                precisionMessage
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 100)
+        .background {
+            TextField("", text: $draft.keypadDigits)
                 .keyboardType(.numberPad)
-                .focused(focus,
-                         equals: .amount)
+                .focused(focus, equals: .amount)
                 .frame(width: 1, height: 1)
                 .opacity(0.01)
                 .accessibilityHidden(true)
+        }
+    }
 
-            HStack(alignment: .firstTextBaseline,
-                   spacing: 2)
-            {
-                Text(integerPart)
-                    .font(.system(size: 56,
-                                  weight: .semibold,
-                                  design: .rounded))
+    private var amountButton: some View {
+        let parts = draft.amount.split(separator: ".", maxSplits: 1)
+        let whole = parts.first.map(String.init) ?? "0"
+        let enteredFraction = parts.count == 2 ? String(parts[1]) : ""
+        let fraction = enteredFraction + String(repeating: "0", count: max(0, currency.fractionDigits - enteredFraction.count))
 
-                Text(decimalSeparator)
-                    .font(.system(size: 40,
-                                  weight: .medium,
-                                  design: .rounded))
+        return Button {
+            focus.wrappedValue = .amount
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text(whole)
+                    .font(.system(size: 56, weight: .semibold, design: .rounded))
 
-                Text(decimalPart)
-                    .font(.system(size: 40,
-                                  weight: .medium,
-                                  design: .rounded))
-                    .foregroundStyle(.secondary)
+                if !fraction.isEmpty {
+                    Text(locale.decimalSeparator ?? ".")
+                        .font(.system(size: 40, weight: .medium, design: .rounded))
 
-                Text(settings.resolvedCurrencySymbol).font(.system(size: 24,
-                                                                   weight: .medium,
-                                                                   design: .rounded))
-                    .foregroundStyle(.secondary)
+                    Text(fraction)
+                        .font(.system(size: 40, weight: .medium, design: .rounded))
+                        .foregroundStyle(.secondary)
+                }
             }
-            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
             .contentShape(Rectangle())
-            .onTapGesture {
-                focus.wrappedValue = .amount
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Amount")
+        .accessibilityValue(accessibleAmount)
+        .accessibilityHint(hasInvalidAmount ? precisionMessage : Text(""))
+    }
+
+    private var accessibleAmount: String {
+        if hasInvalidAmount {
+            return "\(draft.amount) \(currency.code)"
+        }
+        return currency.formattedAmount(draft.parsedAmount ?? 0, locale: locale)
+    }
+
+    private var currencyButton: some View {
+        Button {
+            fieldBeforePicker = focus.wrappedValue
+            focus.wrappedValue = nil
+            isCurrencyPickerPresented = true
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(currency.symbol(locale: locale))
+                    .font(.system(size: 24, weight: .medium, design: .rounded))
+
+                Image(systemName: "chevron.down")
+                    .font(.caption2.weight(.semibold))
+            }
+            .foregroundStyle(Color.accentColor)
+            .padding(.horizontal, 6)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Currency")
+        .accessibilityValue(currency.code)
+        .popover(isPresented: $isCurrencyPickerPresented) {
+            TransactionCurrencyPicker(selection: currency) { selected in
+                draft.selectCurrency(selected)
+                if hasInvalidAmount {
+                    fieldBeforePicker = .amount
+                }
+                isCurrencyPickerPresented = false
+            }
+            .presentationCompactAdaptation(.popover)
+            .onDisappear {
+                focus.wrappedValue = fieldBeforePicker
+                fieldBeforePicker = nil
             }
         }
-        .frame(maxWidth: .infinity,
-               minHeight: 100)
-        .onAppear {
-            loadInitialAmount()
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Amount")
-        .accessibilityValue(settings.formattedAmount(amountInCents))
-    }
-
-    private func updateAmount() {
-        guard !rawDigits.isEmpty else {
-            amount = ""
-            return
-        }
-
-        let cents = amountInCents
-
-        amount = String(format: "%d.%02d",
-                        cents / 100,
-                        cents % 100)
-    }
-
-    private func loadInitialAmount() {
-        guard !amount.isEmpty else {
-            rawDigits = ""
-            return
-        }
-
-        let normalized = amount.replacingOccurrences(of: ",",
-                                                     with: ".")
-
-        guard let decimal = Decimal(string: normalized) else {
-            rawDigits = ""
-            return
-        }
-
-        let cents = NSDecimalNumber(decimal: decimal * 100).intValue
-
-        rawDigits =
-            cents == 0
-                ? ""
-                : String(cents)
     }
 }

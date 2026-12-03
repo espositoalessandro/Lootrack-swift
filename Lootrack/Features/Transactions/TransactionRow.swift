@@ -27,7 +27,11 @@ struct TransactionRow: View {
     }
 
     private var formattedAmount: String {
-        settings.formattedAmount(transaction.amountInCents)
+        guard let currency = Currency(code: transaction.currencyCode) else {
+            return "— \(transaction.currencyCode)"
+        }
+
+        return settings.formattedAmount(transaction.amount, currency: currency)
     }
 
     var body: some View {

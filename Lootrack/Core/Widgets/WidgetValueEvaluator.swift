@@ -7,7 +7,7 @@ nonisolated struct WidgetValueEvaluator {
     }
     
     func matches(_ transaction: Transaction, filter: WidgetFilter, calendar: Calendar = TransactionDate.calendar, now: Date = TransactionDate.today()) -> Bool {
-        guard transaction.deletedAt == nil else {
+        guard transaction.deletedAt == nil, transaction.currencyCode == Currency.euro.code else {
             return false
         }
         
@@ -15,11 +15,11 @@ nonisolated struct WidgetValueEvaluator {
             return false
         }
         
-        if let minimumAmountInCents = filter.minimumAmountInCents, transaction.amountInCents < minimumAmountInCents {
+        if let minimumAmountInCents = filter.minimumAmountInCents, transaction.amount < minimumAmountInCents {
             return false
         }
         
-        if let maximumAmountInCents = filter.maximumAmountInCents, transaction.amountInCents > maximumAmountInCents {
+        if let maximumAmountInCents = filter.maximumAmountInCents, transaction.amount > maximumAmountInCents {
             return false
         }
         
@@ -39,7 +39,7 @@ nonisolated struct WidgetValueEvaluator {
     }
     
     private func aggregate(_ transactions: [Transaction], using aggregation: WidgetAggregation) -> Int {
-        let amounts = transactions.map(\.amountInCents)
+        let amounts = transactions.map(\.amount)
         
         guard !amounts.isEmpty else {
             return 0

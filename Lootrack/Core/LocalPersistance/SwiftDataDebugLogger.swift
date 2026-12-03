@@ -107,7 +107,8 @@
                 Transaction(
                     id: \(transaction.id),
                     type: \(transaction.type),
-                    amountInCents: \(transaction.amountInCents),
+                    amount: \(transaction.amount),
+                    currencyCode: \(transaction.currencyCode),
                     note: "\(transaction.note)",
                     occurredOn: \(transaction.occurredOn),
                     categoryId: \(String(describing: transaction.categoryId)),

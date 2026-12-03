@@ -44,6 +44,9 @@ struct TransactionListView: View {
     @Environment(TransactionService.self)
     private var transactionService
 
+    @Environment(AppSettings.self)
+    private var settings
+
     @Environment(\.undoManager)
     private var undoManager
 
@@ -218,7 +221,7 @@ struct TransactionListView: View {
         .animation(.easeInOut(duration: 0.2),
                    value: showsAddTransactionFAB)
         .sheet(isPresented: $showingAddTransaction) {
-            AddTransactionView()
+            AddTransactionView(defaultCurrency: settings.defaultTransactionCurrency)
         }
         .sheet(item: $editingTransaction) { transaction in
             EditTransactionView(transaction: transaction)

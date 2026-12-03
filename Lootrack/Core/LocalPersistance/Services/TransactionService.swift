@@ -86,7 +86,8 @@ final class TransactionService {
 
     @discardableResult
     func create(type: TransactionType,
-                amountInCents: Int,
+                amount: Int,
+                currency: Currency,
                 note: String,
                 occurredOn: Date,
                 categoryId: UUID?,
@@ -109,7 +110,8 @@ final class TransactionService {
             let transaction = Transaction(createdAt: now,
                                           updatedAt: now,
                                           type: type,
-                                          amountInCents: amountInCents,
+                                          amount: amount,
+                                          currencyCode: currency.code,
                                           note: note,
                                           occurredOn: occurredOn,
                                           categoryId: categoryId,
@@ -144,7 +146,8 @@ final class TransactionService {
 
     func update(_ transaction: Transaction,
                 type: TransactionType,
-                amountInCents: Int,
+                amount: Int,
+                currency: Currency,
                 note: String,
                 occurredOn: Date,
                 categoryId: UUID?,
@@ -163,7 +166,8 @@ final class TransactionService {
                                                TransactionDate.calendar)
 
             guard transaction.type != type
-                || transaction.amountInCents != amountInCents
+                || transaction.amount != amount
+                || transaction.currencyCode != currency.code
                 || transaction.note != note
                 || transaction.occurredOn != occurredOn
                 || transaction.categoryId != categoryId
@@ -180,7 +184,8 @@ final class TransactionService {
                                      updatedAt: now,
                                      deletedAt: old.deletedAt,
                                      type: type,
-                                     amountInCents: amountInCents,
+                                     amount: amount,
+                                     currencyCode: currency.code,
                                      note: note,
                                      occurredOn: occurredOn,
                                      categoryId: categoryId,
@@ -190,14 +195,7 @@ final class TransactionService {
             try modelContext.transaction {
                 try mutationService.createMutation(from: .transaction(old), to: .transaction(new), .upsert)
 
-                transaction.type = type
-                transaction.amountInCents = amountInCents
-                transaction.note = note
-                transaction.occurredOn = occurredOn
-                transaction.categoryId = categoryId
-                transaction.subcategoryId = subcategoryId
-                transaction.tags = normalizedTags
-                transaction.updatedAt = now
+                transaction.apply(new)
             }
 
             tagService.rebuild()
@@ -231,7 +229,8 @@ final class TransactionService {
                                      updatedAt: now,
                                      deletedAt: now,
                                      type: old.type,
-                                     amountInCents: old.amountInCents,
+                                     amount: old.amount,
+                                     currencyCode: old.currencyCode,
                                      note: old.note,
                                      occurredOn: old.occurredOn,
                                      categoryId: old.categoryId,
@@ -278,7 +277,8 @@ final class TransactionService {
                                           updatedAt: now,
                                           deletedAt: nil,
                                           type: old.type,
-                                          amountInCents: old.amountInCents,
+                                          amount: old.amount,
+                                          currencyCode: old.currencyCode,
                                           note: old.note,
                                           occurredOn: old.occurredOn,
                                           categoryId: old.categoryId,

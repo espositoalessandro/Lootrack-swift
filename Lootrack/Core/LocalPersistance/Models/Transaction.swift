@@ -111,7 +111,9 @@ final class Transaction: Entity {
     var deletedAt: Date?
 
     var type: TransactionType
-    var amountInCents: Int
+    @Attribute(originalName: "amountInCents")
+    var amount: Int
+    var currencyCode: String = Currency.euro.code
     var note: String
     var occurredOn: Date
     var categoryId: UUID?
@@ -123,7 +125,8 @@ final class Transaction: Entity {
          updatedAt: Date = .now,
          deletedAt: Date? = nil,
          type: TransactionType,
-         amountInCents: Int,
+         amount: Int,
+         currencyCode: String,
          note: String,
          occurredOn: Date,
          categoryId: UUID? = nil,
@@ -135,7 +138,8 @@ final class Transaction: Entity {
         self.updatedAt = updatedAt
         self.deletedAt = deletedAt
         self.type = type
-        self.amountInCents = amountInCents
+        self.amount = amount
+        self.currencyCode = currencyCode
         self.note = note
         self.occurredOn = occurredOn
         self.categoryId = categoryId
@@ -151,7 +155,8 @@ extension Transaction {
                   updatedAt: snapshot.updatedAt,
                   deletedAt: snapshot.deletedAt,
                   type: snapshot.type,
-                  amountInCents: snapshot.amountInCents,
+                  amount: snapshot.amount,
+                  currencyCode: snapshot.currencyCode,
                   note: snapshot.note,
                   occurredOn: snapshot.occurredOn,
                   categoryId: snapshot.categoryId,
@@ -165,7 +170,8 @@ extension Transaction {
         deletedAt = snapshot.deletedAt
 
         type = snapshot.type
-        amountInCents = snapshot.amountInCents
+        amount = snapshot.amount
+        currencyCode = snapshot.currencyCode
         note = snapshot.note
         occurredOn = snapshot.occurredOn
         categoryId = snapshot.categoryId
@@ -182,29 +188,62 @@ nonisolated struct TransactionDTO: Codable, Equatable {
     let deletedAt: Date?
 
     let type: TransactionType
-    let amountInCents: Int
+    // SwiftData persists this stored property name in queued snapshots.
+    private let amountInCents: Int
+    let currencyCode: String
     let note: String
     let occurredOn: Date
     let categoryId: UUID?
     let subcategoryId: UUID?
     let tags: [String]
+
+    var amount: Int {
+        amountInCents
+    }
+
+    init(id: UUID,
+         createdAt: Date,
+         updatedAt: Date,
+         deletedAt: Date?,
+         type: TransactionType,
+         amount: Int,
+         currencyCode: String,
+         note: String,
+         occurredOn: Date,
+         categoryId: UUID?,
+         subcategoryId: UUID?,
+         tags: [String])
+    {
+        self.id = id
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.deletedAt = deletedAt
+        self.type = type
+        amountInCents = amount
+        self.currencyCode = currencyCode
+        self.note = note
+        self.occurredOn = occurredOn
+        self.categoryId = categoryId
+        self.subcategoryId = subcategoryId
+        self.tags = tags
+    }
 }
 
 extension TransactionDTO {
     @MainActor
     init(_ transaction: Transaction) {
-        id = transaction.id
-        createdAt = transaction.createdAt
-        updatedAt = transaction.updatedAt
-        deletedAt = transaction.deletedAt
-
-        type = transaction.type
-        amountInCents = transaction.amountInCents
-        note = transaction.note
-        occurredOn = transaction.occurredOn
-        categoryId = transaction.categoryId
-        subcategoryId = transaction.subcategoryId
-        tags = Tag.normalizedTags(transaction.tags)
+        self.init(id: transaction.id,
+                  createdAt: transaction.createdAt,
+                  updatedAt: transaction.updatedAt,
+                  deletedAt: transaction.deletedAt,
+                  type: transaction.type,
+                  amount: transaction.amount,
+                  currencyCode: transaction.currencyCode,
+                  note: transaction.note,
+                  occurredOn: transaction.occurredOn,
+                  categoryId: transaction.categoryId,
+                  subcategoryId: transaction.subcategoryId,
+                  tags: Tag.normalizedTags(transaction.tags))
     }
 }
 
@@ -218,6 +257,7 @@ nonisolated extension TransactionDTO {
         case deletedAt
         case type
         case amountInCents
+        case currencyCode
         case note
         case occurredOn
         case categoryId
@@ -243,8 +283,8 @@ nonisolated extension TransactionDTO {
         type = try container.decode(TransactionType.self,
                                     forKey: .type)
 
-        amountInCents = try container.decode(Int.self,
-                                             forKey: .amountInCents)
+        amountInCents = try container.decode(Int.self, forKey: .amountInCents)
+        currencyCode = try container.decodeIfPresent(String.self, forKey: .currencyCode) ?? Currency.euro.code
 
         note = try container.decode(String.self,
                                     forKey: .note)
@@ -280,8 +320,8 @@ nonisolated extension TransactionDTO {
         try container.encode(type,
                              forKey: .type)
 
-        try container.encode(amountInCents,
-                             forKey: .amountInCents)
+        try container.encode(amountInCents, forKey: .amountInCents)
+        try container.encode(currencyCode, forKey: .currencyCode)
 
         try container.encode(note,
                              forKey: .note)

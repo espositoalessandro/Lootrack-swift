@@ -42,14 +42,17 @@ struct EditTransactionView: View {
     }
 
     private func save() {
-        guard let amountInCents = draft.amountInCents else {
+        guard let amount = draft.parsedAmount,
+              let currency = draft.currency
+        else {
             return
         }
 
         do {
             try transactionService.update(transaction,
                                           type: draft.type,
-                                          amountInCents: amountInCents,
+                                          amount: amount,
+                                          currency: currency,
                                           note: draft.note,
                                           occurredOn: draft.occurredOn,
                                           categoryId: draft.categoryId,

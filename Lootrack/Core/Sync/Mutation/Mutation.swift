@@ -68,7 +68,8 @@ nonisolated enum EntitySnapshot:
                                            updatedAt: transaction.updatedAt,
                                            deletedAt: transaction.deletedAt,
                                            type: transaction.type,
-                                           amountInCents: transaction.amountInCents,
+                                           amount: transaction.amount,
+                                           currencyCode: transaction.currencyCode,
                                            note: transaction.note,
                                            occurredOn:
                                            TransactionDate.canonicalizing(transaction.occurredOn,

@@ -1,4 +1,5 @@
 import GoogleSignIn
+import SwiftData
 import SwiftUI
 
 struct GoogleSheetSettingsView: View {
@@ -11,6 +12,15 @@ struct GoogleSheetSettingsView: View {
     @Environment(GoogleAuthorizationService.self)
     private var authorization
 
+    @Environment(SyncCoordinator.self)
+    private var syncCoordinator
+
+    @Environment(NetworkMonitor.self)
+    private var networkMonitor
+
+    @Query(MutationQueries.pendingByOldest)
+    private var mutations: [Mutation]
+
     @State
     private var isSigningIn = false
 
@@ -22,6 +32,12 @@ struct GoogleSheetSettingsView: View {
 
     @State
     private var showingError = false
+
+    @State
+    private var showingResetConfirmation = false
+
+    @State
+    private var resetMessage: String?
 
     private var profileImageURL: URL? {
         authorization.user?.profile?.imageURL(withDimension: 256)
@@ -49,6 +65,30 @@ struct GoogleSheetSettingsView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(errorMessage)
+        }
+        .alert("Replace Remote Data?", isPresented: $showingResetConfirmation) {
+            Button("Replace Remote", role: .destructive) {
+                Task {
+                    await resetRemote()
+                }
+            }
+
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Lootrack will update the sheet layout and replace the synced data with this device’s copy. Rows that exist only in Google Sheets will be removed from the synced tabs.")
+        }
+        .alert("Remote Reset", isPresented: Binding(get: {
+            resetMessage != nil
+        }, set: { isPresented in
+            if !isPresented {
+                resetMessage = nil
+            }
+        })) {
+            Button("OK") {
+                resetMessage = nil
+            }
+        } message: {
+            Text(resetMessage ?? "")
         }
     }
 
@@ -86,6 +126,8 @@ struct GoogleSheetSettingsView: View {
                 }
             }
 
+            resetSection
+
             Section {
                 Button(role: .destructive) {
                     authorization.signOut()
@@ -93,6 +135,55 @@ struct GoogleSheetSettingsView: View {
                     Label("Log Out", systemImage: "rectangle.portrait.and.arrow.right")
                 }
             }
+        }
+    }
+
+    private var resetSection: some View {
+        Section {
+            Button("Reset Remote from This Device",
+                   systemImage: "arrow.trianglehead.2.clockwise.rotate.90",
+                   role: .destructive)
+            {
+                showingResetConfirmation = true
+            }
+            .disabled(!canResetRemote)
+        } footer: {
+            if !mutations.isEmpty {
+                Text("Sync pending changes before replacing remote data.")
+            } else {
+                Text("Replaces synchronized data in the selected Google Sheet with the data currently stored on this device.")
+            }
+        }
+    }
+
+    private var canResetRemote: Bool {
+        mutations.isEmpty
+            && !selectionService.isSelecting
+            && !syncCoordinator.isSyncing
+            && syncCoordinator.isProviderReady
+            && syncCoordinator.conflicts.isEmpty
+            && networkMonitor.status == .online
+    }
+
+    private func resetRemote() async {
+        guard canResetRemote else { return }
+
+        await syncCoordinator.resetRemoteFromLocal()
+
+        switch syncCoordinator.status {
+        case .succeeded:
+            resetMessage = String(localized: "Remote data was replaced with the data on this device.")
+
+        case let .failed(error):
+            let description = error.errorDescription ?? String(localized: "Remote reset failed.")
+            if let recovery = error.recoverySuggestion {
+                resetMessage = "\(description) \(recovery)"
+            } else {
+                resetMessage = description
+            }
+
+        default:
+            break
         }
     }
 

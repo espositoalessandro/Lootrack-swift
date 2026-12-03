@@ -152,26 +152,12 @@ final class AppSettings {
             ?? "EUR"
     }
 
-    var resolvedCurrencySymbol: String {
-        let formatter = NumberFormatter()
-
-        formatter.numberStyle = .currency
-        formatter.locale = resolvedLocale
-        formatter.currencyCode = resolvedCurrencyCode
-
-        return formatter.currencySymbol ?? resolvedCurrencyCode
+    var defaultTransactionCurrency: Currency {
+        Currency(code: resolvedCurrencyCode) ?? .euro
     }
 
-    var decimalSeparator: String {
-        resolvedLocale.decimalSeparator ?? "."
-    }
-
-    func formattedAmount(_ amountInCents: Int) -> String {
-        let amount = Double(amountInCents) / 100
-
-        return amount.formatted(.currency(code: resolvedCurrencyCode)
-            .precision(.fractionLength(2))
-            .locale(resolvedLocale))
+    func formattedAmount(_ amount: Int, currency: Currency = .euro) -> String {
+        currency.formattedAmount(amount, locale: resolvedLocale)
     }
 
     // MARK: - Persistence

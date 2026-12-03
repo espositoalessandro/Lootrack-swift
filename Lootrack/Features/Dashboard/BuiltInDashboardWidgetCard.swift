@@ -141,7 +141,7 @@ struct BuiltInDashboardWidgetCard: View {
         .chartYAxis {
             AxisMarks(values: .automatic(desiredCount: 3)) {
                 AxisGridLine()
-                AxisValueLabel(format: FloatingPointFormatStyle<Double>.Currency(code: settings.resolvedCurrencyCode)
+                AxisValueLabel(format: FloatingPointFormatStyle<Double>.Currency(code: Currency.euro.code)
                     .precision(.fractionLength(0))
                     .locale(locale))
             }
