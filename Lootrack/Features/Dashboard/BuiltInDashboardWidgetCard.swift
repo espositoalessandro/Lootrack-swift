@@ -5,6 +5,7 @@ struct BuiltInDashboardWidgetCard: View {
     @Environment(AppSettings.self) private var settings
     @Environment(\.locale) private var locale
     @State private var showAllCategories = false
+    @State private var selectedBalanceMonth: Date?
 
     let widget: BuiltInDashboardWidget
     let activity: DashboardActivity
@@ -117,6 +118,13 @@ struct BuiltInDashboardWidgetCard: View {
         var axisDate = Date.FormatStyle.dateTime.month(.abbreviated).year(.twoDigits).locale(locale)
         axisDate.timeZone = calendar.timeZone
         axisDate.calendar = calendar
+        let selection = Binding<Date?>(
+            get: { selectedBalanceMonth },
+            set: { date in
+                let month = date.flatMap { calendar.dateInterval(of: .month, for: $0)?.start }
+                selectedBalanceMonth = month == selectedBalanceMonth ? nil : month
+            }
+        )
 
         return Chart(months, id: \.self) { month in
             let net = activity.totals(for: month).net
@@ -133,6 +141,12 @@ struct BuiltInDashboardWidgetCard: View {
         .chartScrollableAxes(months.count > visibleMonthCount ? .horizontal : [])
         .chartXVisibleDomain(length: domainEnd.timeIntervalSince(visibleStart))
         .chartScrollPosition(initialX: visibleStart)
+        .chartXSelection(value: selection)
+        .chartGesture { proxy in
+            SpatialTapGesture().onEnded { tap in
+                proxy.selectXValue(at: tap.location.x)
+            }
+        }
         .chartXAxis {
             AxisMarks(values: months) {
                 AxisValueLabel(format: axisDate, centered: true)
@@ -146,10 +160,50 @@ struct BuiltInDashboardWidgetCard: View {
                     .locale(locale))
             }
         }
+        .chartOverlay { proxy in
+            GeometryReader { geometry in
+                balanceTooltip(using: proxy, geometry: geometry, calendar: calendar)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
         .environment(\.calendar, calendar)
         .environment(\.timeZone, calendar.timeZone)
         .frame(height: 146)
         .accessibilityLabel(Text("Monthly Net"))
+    }
+
+    @ViewBuilder
+    private func balanceTooltip(using proxy: ChartProxy, geometry: GeometryProxy, calendar: Calendar) -> some View {
+        if let month = selectedBalanceMonth,
+           let interval = calendar.dateInterval(of: .month, for: month),
+           let plotFrame = proxy.plotFrame,
+           let containerFrame = proxy.plotContainerFrame,
+           let start = proxy.position(forX: interval.start),
+           let end = proxy.position(forX: interval.end) {
+            let plot = geometry[plotFrame]
+            let viewport = geometry[containerFrame]
+            let left = plot.minX + min(start, end)
+            let right = plot.minX + max(start, end)
+            let net = activity.totals(for: month).net
+
+            if left < viewport.maxX, right > viewport.minX,
+               let y = proxy.position(forY: Double(net) / 100) {
+                BalanceTooltipLayout(viewport: viewport,
+                                     barTip: CGPoint(x: (left + right) / 2, y: plot.minY + y),
+                                     aboveBar: net >= 0) {
+                    Text(formattedNet(net))
+                        .font(.caption.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(net == 0 ? Color.white : netColor(net))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(Color.black, in: Capsule())
+                }
+            }
+        }
     }
 
     private var monthlyAverages: some View {
@@ -275,5 +329,28 @@ struct BuiltInDashboardWidgetCard: View {
         }
         .font(.subheadline)
         .monospacedDigit()
+    }
+}
+
+private nonisolated struct BalanceTooltipLayout: Layout {
+    let viewport: CGRect
+    let barTip: CGPoint
+    let aboveBar: Bool
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let tooltip = subviews.first else { return }
+
+        let tooltipProposal = ProposedViewSize(viewport.size)
+        let size = tooltip.sizeThatFits(tooltipProposal)
+        let halfWidth = size.width / 2
+        let halfHeight = size.height / 2
+        let desiredY = barTip.y + (aboveBar ? -1 : 1) * (halfHeight + 5)
+        let x = min(max(barTip.x, viewport.minX + halfWidth), viewport.maxX - halfWidth)
+        let y = min(max(desiredY, viewport.minY + halfHeight), viewport.maxY - halfHeight)
+        tooltip.place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + y), anchor: .center, proposal: tooltipProposal)
     }
 }
