@@ -21,15 +21,16 @@ struct TransactionDraft {
         get { parsedAmount.map(String.init) ?? "" }
         set {
             // The keypad is empty while an amount is incompatible with the selected currency.
-            guard newValue != keypadDigits, let currency else { return }
+            let existingDigits = keypadDigits
+            guard newValue != existingDigits, let currency else { return }
 
             let digits = newValue.compactMap(\.wholeNumberValue)
                 .filter { (0 ... 9).contains($0) }
                 .map(String.init)
                 .joined()
 
-            // Keep the same nine whole-digit capacity for every currency.
-            guard digits.count <= 9 + currency.fractionDigits else { return }
+            // Let users shorten a saved amount that already exceeds the entry limit.
+            guard digits.count <= max(9 + currency.fractionDigits, existingDigits.count) else { return }
             amount = Int(digits).map { currency.amountEntryText($0) } ?? ""
         }
     }

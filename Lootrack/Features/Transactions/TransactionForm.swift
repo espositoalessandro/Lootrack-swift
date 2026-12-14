@@ -22,7 +22,6 @@ struct TransactionForm: View {
 
     let autoSelectCategoryWithAI: Bool
     let autoSelectSubcategoryWithAI: Bool
-    let quickAmountEntry: Bool
 
     @Query(CategoryQueries.activeByName)
     private var categories: [Category]
@@ -80,8 +79,7 @@ struct TransactionForm: View {
 
     init(draft: Binding<TransactionDraft>,
          autoSelectCategoryWithAI: Bool = false,
-         autoSelectSubcategoryWithAI: Bool = false,
-         quickAmountEntry: Bool = false)
+         autoSelectSubcategoryWithAI: Bool = false)
     {
         _draft = draft
 
@@ -90,9 +88,6 @@ struct TransactionForm: View {
 
         self.autoSelectSubcategoryWithAI =
             autoSelectSubcategoryWithAI
-
-        self.quickAmountEntry =
-            quickAmountEntry
     }
 
     // MARK: - Available Values
@@ -181,17 +176,13 @@ struct TransactionForm: View {
     var body: some View {
         ScrollViewReader { proxy in
             Form {
-                Section("Transaction") {
-                    if quickAmountEntry {
-                        TransactionAmountInput(draft: $draft,
-                                               focus: $focusedField)
-                            .listRowSeparator(.hidden,
-                                              edges: .bottom)
-                    } else {
-                        TextField("Amount",
-                                  text: $draft.amount)
-                            .keyboardType(.decimalPad)
-                    }
+                Section {
+                    TransactionAmountInput(draft: $draft,
+                                           focus: $focusedField)
+                        .listRowBackground(tintedRowBackground(from: 0.3, to: 0.1))
+                        .listRowInsets(.bottom, 2)
+                        .listRowSeparator(.hidden,
+                                          edges: .bottom)
 
                     TextField("Description",
                               text: $draft.note)
@@ -200,6 +191,7 @@ struct TransactionForm: View {
                         .onChange(of: draft.note) {
                             descriptionDidChange()
                         }
+                        .listRowBackground(tintedRowBackground(from: 0.1, to: 0.01))
 
                     Picker("Type",
                            selection: $draft.type)
@@ -214,10 +206,12 @@ struct TransactionForm: View {
                     .onChange(of: draft.type) {
                         transactionTypeDidChange()
                     }
+                    .listRowBackground(tintedRowBackground(from: 0.01, to: 0))
 
-                    categoryPicker
-
-                    subcategoryPicker
+                    HStack(spacing: 10) {
+                        categoryPicker
+                        subcategoryPicker
+                    }
 
                     DatePicker("Occurred on",
                                selection:
@@ -226,9 +220,7 @@ struct TransactionForm: View {
                                .date)
                         .environment(\.timeZone,
                                      TransactionDate.timeZone)
-                }
 
-                Section("Tags") {
                     TagInput(tags:
                         $draft.tags,
                         availableTags:
@@ -255,12 +247,8 @@ struct TransactionForm: View {
                 prewarmSubcategoryAI()
             }
 
-            if quickAmountEntry {
-                await Task.yield()
-
-                focusedField =
-                    .amount
-            }
+            await Task.yield()
+            focusedField = .amount
         }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
@@ -273,20 +261,36 @@ struct TransactionForm: View {
                         focusedField =
                             .description
                     }
+                    .buttonStyle(.glass)
+                    .controlSize(.large)
+                    .padding(.bottom, 20)
                 }
             }
+            .sharedBackgroundVisibility(.hidden)
         }
         .onDisappear {
             cancelAllAISelection()
         }
     }
 
+    private func tintedRowBackground(from topOpacity: Double, to bottomOpacity: Double) -> some View {
+        let tint = draft.type == .income ? Color.green : Color.red
+
+        return Color(uiColor: .secondarySystemGroupedBackground)
+            .overlay {
+                LinearGradient(colors: [tint.opacity(topOpacity), tint.opacity(bottomOpacity)],
+                               startPoint: .top,
+                               endPoint: .bottom)
+            }
+    }
+
     // MARK: - Category Picker
 
     private var categoryPicker: some View {
-        Picker(selection:
-            categorySelection)
-        {
+        categoryMenu("Category",
+                     selectedName: selectedCategory?.name,
+                     isSelecting: isSelectingCategoryWithAI,
+                     selection: categorySelection) {
             Text("Uncategorized")
                 .tag(UUID?.none)
 
@@ -305,27 +309,18 @@ struct TransactionForm: View {
                 }
                 .tag(Optional(category.id))
             }
-        } label: {
-            HStack(alignment:
-                .firstTextBaseline,
-                spacing: 6)
-            {
-                Text("Category")
-
-                if isSelectingCategoryWithAI {
-                    aiSelectionIndicator(isActive:
-                        isSelectingCategoryWithAI)
-                }
-            }
         }
     }
 
     // MARK: - Subcategory Picker
 
     private var subcategoryPicker: some View {
-        Picker(selection:
-            subcategorySelection)
-        {
+        let selectedName = matchingSubcategories.first { $0.id == draft.subcategoryId }?.name
+
+        return categoryMenu("Subcategory",
+                            selectedName: selectedName,
+                            isSelecting: isSelectingSubcategoryWithAI,
+                            selection: subcategorySelection) {
             Text("None")
                 .tag(UUID?.none)
 
@@ -344,47 +339,48 @@ struct TransactionForm: View {
                 }
                 .tag(Optional(subcategory.id))
             }
-        } label: {
-            HStack(alignment:
-                .firstTextBaseline,
-                spacing: 6)
-            {
-                Text("Subcategory")
-
-                if isSelectingSubcategoryWithAI {
-                    aiSelectionIndicator(isActive:
-                        isSelectingSubcategoryWithAI)
-                }
-            }
         }
         .disabled(draft.categoryId == nil)
     }
 
-    // MARK: - AI Indicator
+    private func categoryMenu<Options: View>(_ placeholder: LocalizedStringKey,
+                                             selectedName: String?,
+                                             isSelecting: Bool,
+                                             selection: Binding<UUID?>,
+                                             @ViewBuilder options: () -> Options) -> some View {
+        let title = selectedName.map { Text(verbatim: $0) } ?? Text(placeholder)
 
-    private func aiSelectionIndicator(isActive: Bool) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName:
-                "apple.intelligence")
-                .foregroundStyle(LinearGradient(colors: [.pink,
-                                                         .purple,
-                                                         .blue,
-                                                         .cyan],
-                                                startPoint:
-                                                .topLeading,
-                                                endPoint:
-                                                .bottomTrailing))
-                .symbolEffect(.breathe,
-                              options:
-                              .repeat(.continuous),
-                              isActive:
-                              isActive)
+        return Menu {
+            Picker(placeholder, selection: selection, content: options)
+                .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 6) {
+                title
+                    .foregroundStyle(selectedName == nil ? .secondary : .primary)
+                    .lineLimit(1)
 
-            Text("Selecting...")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+                Spacer(minLength: 0)
+
+                if isSelecting {
+                    Image(systemName: "apple.intelligence")
+                        .foregroundStyle(LinearGradient(colors: [.pink, .purple, .blue, .cyan],
+                                                        startPoint: .topLeading,
+                                                        endPoint: .bottomTrailing))
+                        .symbolEffect(.breathe, options: .repeat(.continuous))
+                } else {
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(.quaternary, in: .rect(cornerRadius: 10))
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(placeholder)
+        .accessibilityValue(isSelecting ? Text("Selecting...") : title, isEnabled: isSelecting || selectedName != nil)
     }
 
     // MARK: - Input Changes

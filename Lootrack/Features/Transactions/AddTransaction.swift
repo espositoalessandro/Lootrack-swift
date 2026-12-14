@@ -21,8 +21,7 @@ struct AddTransactionView: View {
         NavigationStack {
             TransactionForm(draft: $draft,
                             autoSelectCategoryWithAI: true,
-                            autoSelectSubcategoryWithAI: true,
-                            quickAmountEntry: true)
+                            autoSelectSubcategoryWithAI: true)
                 .navigationTitle("New Transaction")
                 .toolbar {
                     ToolbarItem(placement:

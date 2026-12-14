@@ -37,7 +37,7 @@ struct TransactionAmountInput: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 100)
+        .frame(maxWidth: .infinity)
         .background {
             TextField("", text: $draft.keypadDigits)
                 .keyboardType(.numberPad)

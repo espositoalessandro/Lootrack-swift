@@ -29,6 +29,7 @@ struct EditTransactionView: View {
                         Button("Save") {
                             save()
                         }
+                        .disabled(draft.parsedAmount == nil)
                     }
                 }
         }
