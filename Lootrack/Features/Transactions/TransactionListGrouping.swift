@@ -58,7 +58,7 @@ enum TransactionListGrouping {
                             .map { dayDate, transactions in
                                 TransactionDayGroup(date: dayDate,
                                                     transactions: transactions.sorted {
-                                                        $0.occurredOn > $1.occurredOn
+                                                        $0.createdAt > $1.createdAt
                                                     })
                             }
                             .sorted {

@@ -60,9 +60,10 @@ nonisolated struct Currency: Equatable, Sendable {
         return formatter.currencySymbol ?? code
     }
 
-    func formattedAmount(_ amount: Int, locale: Locale) -> String {
+    func formattedAmount(_ amount: Int, locale: Locale, showPositiveSign: Bool = false) -> String {
         majorUnits(for: amount).formatted(.currency(code: code)
             .precision(.fractionLength(fractionDigits))
+            .sign(strategy: showPositiveSign ? .always(showZero: false) : .automatic)
             .locale(locale))
     }
 

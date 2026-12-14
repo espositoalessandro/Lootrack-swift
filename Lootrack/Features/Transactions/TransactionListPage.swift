@@ -13,6 +13,11 @@ private struct TransactionScrollGeometry: Equatable {
     let topInset: CGFloat
 }
 
+private struct TransactionScrollContext: Equatable {
+    var toolbarMonth: Date?
+    var showsAddTransactionFAB = true
+}
+
 struct TransactionListView: View {
     @State
     private var editingTransaction: Transaction?
@@ -25,18 +30,6 @@ struct TransactionListView: View {
 
     @State
     private var searchQuery = ""
-
-    @State
-    private var listPosition = ScrollPosition(idType: TransactionScrollTarget.self)
-
-    @State
-    private var isTrackingScroll = false
-
-    @State
-    private var pullRelease: AsyncStream<Void>.Continuation?
-
-    @State
-    private var refreshDidFinish = false
 
     @State
     private var error: TransactionServiceError?
@@ -52,9 +45,6 @@ struct TransactionListView: View {
 
     @Environment(\.locale)
     private var locale
-
-    @Environment(SyncCoordinator.self)
-    private var syncCoordinator
 
     @Query(TransactionQueries.activeByMostRecent)
     private var transactions: [Transaction]
@@ -105,51 +95,21 @@ struct TransactionListView: View {
         TransactionListGrouping.groups(from: filteredTransactions)
     }
 
-    private var scrolledTarget: TransactionScrollTarget? {
-        listPosition.viewID(type: TransactionScrollTarget.self)
-    }
-
-    private var toolbarMonth: Date? {
-        guard let scrolledTarget else {
-            return nil
-        }
-
-        switch scrolledTarget {
-        case .top:
-            return nil
-
-        case let .monthHeader(month):
-            if month == transactionGroups.first?.date {
-                return nil
-            }
-
-            return month
-
-        case let .day(_, month):
-            return month
-
-        case let .transaction(_, month):
-            return month
-        }
-    }
-
-    private var showsAddTransactionFAB: Bool {
-        guard let scrolledTarget else {
-            return true
-        }
-
-        return scrolledTarget == .top
-    }
-
     var body: some View {
-        ScrollView {
+        let groups = transactionGroups
+
+        TransactionScrollView(firstMonth: groups.first?.date,
+                              searchQuery: $searchQuery,
+                              formatMonth: formattedMonth,
+                              addTransaction: { showingAddTransaction = true })
+        {
             LazyVStack(alignment: .leading,
                        spacing: 0)
             {
                 filterPicker
                     .id(TransactionScrollTarget.top)
 
-                ForEach(transactionGroups) { month in
+                ForEach(groups) { month in
                     monthHeader(month)
                         .id(TransactionScrollTarget
                             .monthHeader(month.date))
@@ -169,57 +129,6 @@ struct TransactionListView: View {
             .scrollTargetLayout()
             .padding(.bottom, 16)
         }
-        .syncRefreshable(using: syncCoordinator, waitForRelease: waitForPullRelease) {
-            refreshDidFinish = true
-        }
-        .scrollPosition($listPosition, anchor: .top)
-        .onScrollPhaseChange { _, phase in
-            isTrackingScroll = phase == .tracking || phase == .interacting
-            if isTrackingScroll {
-                refreshDidFinish = false
-            } else {
-                pullRelease?.yield(())
-                pullRelease?.finish()
-            }
-        }
-        .onDisappear {
-            pullRelease?.finish()
-        }
-        .onScrollGeometryChange(for: TransactionScrollGeometry.self) { geometry in
-            TransactionScrollGeometry(offsetY: geometry.contentOffset.y,
-                                      topInset: geometry.contentInsets.top)
-        } action: { previous, current in
-            restoreTopAfterRefresh(previous: previous, current: current)
-        }
-        .swipeActionsContainer()
-        .background(Color(uiColor: .systemGroupedBackground))
-        .scrollDismissesKeyboard(.interactively)
-        .navigationTitle("Transactions")
-        .toolbar {
-            if let toolbarMonth {
-                ToolbarItem(placement: .title) {
-                    Text(formattedMonth(toolbarMonth))
-                }
-            }
-
-            ToolbarItem(placement: .primaryAction) {
-                Button("Add", systemImage: "plus") {
-                    showingAddTransaction = true
-                }
-            }
-        }
-        .searchable(text: $searchQuery,
-                    prompt: "Search transactions")
-        .overlay(alignment: .bottom) {
-            if showsAddTransactionFAB {
-                addTransactionFAB
-                    .padding(.bottom, 18)
-                    .transition(.scale(scale: 0.8, anchor: .bottom)
-                        .combined(with: .opacity))
-            }
-        }
-        .animation(.easeInOut(duration: 0.2),
-                   value: showsAddTransactionFAB)
         .sheet(isPresented: $showingAddTransaction) {
             AddTransactionView(defaultCurrency: settings.defaultTransactionCurrency)
         }
@@ -233,46 +142,6 @@ struct TransactionListView: View {
                 Text(recoverySuggestion)
             }
         }
-    }
-
-    private func waitForPullRelease() async -> Bool {
-        guard isTrackingScroll else { return true }
-
-        // The native control can begin spinning while the user is still dragging.
-        let (releases, continuation) = AsyncStream<Void>.makeStream()
-        pullRelease = continuation
-        defer { pullRelease = nil }
-
-        var iterator = releases.makeAsyncIterator()
-        return await iterator.next() != nil
-    }
-
-    private func restoreTopAfterRefresh(previous: TransactionScrollGeometry,
-                                        current: TransactionScrollGeometry)
-    {
-        guard refreshDidFinish, current.topInset < previous.topInset else { return }
-
-        refreshDidFinish = false
-        // The native refresh inset can retract while the scroll offset stays at the old top.
-        guard !isTrackingScroll, current.offsetY + current.topInset < -1 else { return }
-
-        withAnimation {
-            listPosition.scrollTo(edge: .top)
-        }
-    }
-
-    // MARK: - Add
-
-    private var addTransactionFAB: some View {
-        Button {
-            showingAddTransaction = true
-        } label: {
-            Image(systemName: "plus")
-                .font(.title2.weight(.semibold))
-                .frame(width: 58, height: 58)
-        }
-        .buttonStyle(.glassProminent)
-        .accessibilityLabel("Add Transaction")
     }
 
     // MARK: - Filter
@@ -463,5 +332,146 @@ struct TransactionListView: View {
         }
 
         undoManager.setActionName(String(localized: "Delete Transaction"))
+    }
+}
+
+private struct TransactionScrollView<Content: View>: View {
+    let firstMonth: Date?
+
+    @Binding
+    var searchQuery: String
+
+    let formatMonth: (Date) -> String
+    let addTransaction: () -> Void
+
+    @ViewBuilder
+    let content: Content
+
+    @State
+    private var position = ScrollPosition(idType: TransactionScrollTarget.self)
+
+    @State
+    private var visibleContext = TransactionScrollContext()
+
+    @State
+    private var isTrackingScroll = false
+
+    @State
+    private var pullRelease: AsyncStream<Void>.Continuation?
+
+    @State
+    private var refreshDidFinish = false
+
+    @Environment(SyncCoordinator.self)
+    private var syncCoordinator
+
+    private var currentContext: TransactionScrollContext {
+        switch position.viewID(type: TransactionScrollTarget.self) {
+        case nil, .top:
+            return TransactionScrollContext()
+
+        case let .monthHeader(month):
+            return TransactionScrollContext(toolbarMonth: month == firstMonth ? nil : month,
+                                            showsAddTransactionFAB: false)
+
+        case let .day(_, month), let .transaction(_, month):
+            return TransactionScrollContext(toolbarMonth: month,
+                                            showsAddTransactionFAB: false)
+        }
+    }
+
+    var body: some View {
+        ScrollView {
+            content
+        }
+        .syncRefreshable(using: syncCoordinator, waitForRelease: waitForPullRelease) {
+            refreshDidFinish = true
+        }
+        .scrollPosition($position, anchor: .top)
+        .onChange(of: currentContext, initial: true) { _, context in
+            // Only changes to the month title or Add button need a UI update.
+            visibleContext = context
+        }
+        .onScrollPhaseChange { _, phase in
+            isTrackingScroll = phase == .tracking || phase == .interacting
+            if isTrackingScroll {
+                refreshDidFinish = false
+            } else {
+                pullRelease?.yield(())
+                pullRelease?.finish()
+            }
+        }
+        .onDisappear {
+            pullRelease?.finish()
+        }
+        .onScrollGeometryChange(for: TransactionScrollGeometry.self) { geometry in
+            TransactionScrollGeometry(offsetY: geometry.contentOffset.y,
+                                      topInset: geometry.contentInsets.top)
+        } action: { previous, current in
+            restoreTopAfterRefresh(previous: previous, current: current)
+        }
+        .swipeActionsContainer()
+        .background(Color(uiColor: .systemGroupedBackground))
+        .scrollDismissesKeyboard(.interactively)
+        .navigationTitle("Transactions")
+        .toolbar {
+            if let toolbarMonth = visibleContext.toolbarMonth {
+                ToolbarItem(placement: .title) {
+                    Text(formatMonth(toolbarMonth))
+                }
+            }
+
+            ToolbarItem(placement: .primaryAction) {
+                Button("Add", systemImage: "plus", action: addTransaction)
+            }
+        }
+        .searchable(text: $searchQuery,
+                    prompt: "Search transactions")
+        .overlay(alignment: .bottom) {
+            if visibleContext.showsAddTransactionFAB {
+                addTransactionFAB
+                    .padding(.bottom, 18)
+                    .transition(.scale(scale: 0.8, anchor: .bottom)
+                        .combined(with: .opacity))
+            }
+        }
+        .animation(.easeInOut(duration: 0.2),
+                   value: visibleContext.showsAddTransactionFAB)
+    }
+
+    private var addTransactionFAB: some View {
+        Button(action: addTransaction) {
+            Image(systemName: "plus")
+                .font(.title2.weight(.semibold))
+                .frame(width: 58, height: 58)
+        }
+        .buttonStyle(.glassProminent)
+        .accessibilityLabel("Add Transaction")
+    }
+
+    private func waitForPullRelease() async -> Bool {
+        guard isTrackingScroll else { return true }
+
+        // The native control can begin spinning while the user is still dragging.
+        let (releases, continuation) = AsyncStream<Void>.makeStream()
+        pullRelease = continuation
+        defer { pullRelease = nil }
+
+        var iterator = releases.makeAsyncIterator()
+        return await iterator.next() != nil
+    }
+
+    private func restoreTopAfterRefresh(previous: TransactionScrollGeometry,
+                                        current: TransactionScrollGeometry)
+    {
+        guard refreshDidFinish, current.topInset < previous.topInset else { return }
+
+        refreshDidFinish = false
+        // The native refresh inset can retract while the scroll offset stays at the old top.
+        guard !isTrackingScroll, current.offsetY + current.topInset < -1 else { return }
+
+        withAnimation {
+            position.scrollTo(edge: .top)
+        }
     }
 }

@@ -67,9 +67,9 @@ struct BuiltInDashboardWidgetCard: View {
 
         return VStack(alignment: .leading, spacing: 12) {
             if activity.hasTransactions(in: month) {
-                headlineAmount(totals.net)
+                headlineNet(totals.net)
                     .accessibilityLabel(Text("Net"))
-                    .accessibilityValue(Text(settings.formattedAmount(totals.net)))
+                    .accessibilityValue(Text(formattedNet(totals.net)))
                 Divider()
                 metric("Income", cents: totals.income)
                 metric("Expenses", cents: totals.expenses)
@@ -103,7 +103,7 @@ struct BuiltInDashboardWidgetCard: View {
                 Text("Balance across months")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                headlineAmount(activity.totals.net)
+                headlineNet(activity.totals.net)
                 monthlyNetChart(activity.trendMonths)
             }
         }
@@ -124,10 +124,10 @@ struct BuiltInDashboardWidgetCard: View {
                 x: .value("Month", month, unit: .month, calendar: calendar),
                 y: .value("Net", Double(net) / 100)
             )
-            .foregroundStyle(net < 0 ? Color.red : Color.accentColor)
+            .foregroundStyle(netColor(net))
             .cornerRadius(3)
             .accessibilityLabel(Text(month, format: monthFormat))
-            .accessibilityValue(Text(settings.formattedAmount(net)))
+            .accessibilityValue(Text(formattedNet(net)))
         }
         .chartXScale(domain: activity.firstMonth ... domainEnd, range: .plotDimension(padding: 0))
         .chartScrollableAxes(months.count > visibleMonthCount ? .horizontal : [])
@@ -161,8 +161,10 @@ struct BuiltInDashboardWidgetCard: View {
                 metric("Income", cents: activity.averageIncome)
                 metric("Expenses", cents: activity.averageExpenses)
                 Divider()
-                metric("Net", cents: activity.averageNet)
-                    .fontWeight(.semibold)
+                LabeledContent("Net") {
+                    netAmount(activity.averageNet)
+                }
+                .fontWeight(.semibold)
             }
         }
     }
@@ -173,13 +175,29 @@ struct BuiltInDashboardWidgetCard: View {
             .foregroundStyle(.secondary)
     }
 
-    private func headlineAmount(_ cents: Int) -> some View {
-        Text(settings.formattedAmount(cents))
+    private func headlineNet(_ cents: Int) -> some View {
+        netAmount(cents)
             .font(.largeTitle.weight(.bold))
-            .monospacedDigit()
-            .foregroundStyle(cents < 0 ? Color.red : Color.primary)
             .minimumScaleFactor(0.65)
             .lineLimit(1)
+    }
+
+    private func netAmount(_ cents: Int) -> some View {
+        Text(formattedNet(cents))
+            .monospacedDigit()
+            .foregroundStyle(netColor(cents))
+    }
+
+    private func formattedNet(_ cents: Int) -> String {
+        Currency.euro.formattedAmount(cents, locale: settings.resolvedLocale, showPositiveSign: true)
+    }
+
+    private func netColor(_ cents: Int) -> Color {
+        switch cents.signum() {
+        case 1: .green
+        case -1: .red
+        default: .primary
+        }
     }
 
     private func metric(_ title: LocalizedStringKey, cents: Int) -> some View {
