@@ -12,50 +12,56 @@ struct Dashboard: View {
     @Query(sort: \DashboardWidgetPlacement.position) private var placements: [DashboardWidgetPlacement]
 
     @State private var today = TransactionDate.today()
+    @State private var selectedCurrencyCode = Currency.euro.code
     @State private var isWidgetPickerPresented = false
     @State private var showSaveError = false
-    private let evaluator = DashboardWidgetEvaluator()
 
     var body: some View {
         let library = records.compactMap(\.widget)
         let widgetsByID = Dictionary(uniqueKeysWithValues: library.map { ($0.id, $0) })
         let widgets = placements.compactMap { widgetsByID[$0.widgetID] }
-        let activity = DashboardActivity(transactions: transactions, categories: categories, now: today)
+        let currencies = Set(transactions.map(\.currencyCode)).sorted().compactMap(Currency.init(code:))
+        let currency = currencies.first { $0.code == selectedCurrencyCode } ?? currencies.first ?? .euro
+        let activity = DashboardActivity(transactions: transactions, categories: categories, currency: currency, now: today)
 
         ScrollView {
-            if widgets.isEmpty {
-                ContentUnavailableView {
-                    Label("No Dashboard Widgets", systemImage: "rectangle.3.group")
-                } actions: {
-                    Button("Add Widget") {
-                        isWidgetPickerPresented = true
+            VStack(alignment: .leading, spacing: 4) {
+                dashboardTitle(currency: currency, currencies: currencies)
+
+                if widgets.isEmpty {
+                    ContentUnavailableView {
+                        Label("No Dashboard Widgets", systemImage: "rectangle.3.group")
+                    } actions: {
+                        Button("Add Widget") {
+                            isWidgetPickerPresented = true
+                        }
+                        .buttonStyle(.borderedProminent)
                     }
-                    .buttonStyle(.borderedProminent)
-                }
-                .padding(.top, 40)
-            } else {
-                DashboardGridLayout(spans: widgets.map(\.width.rawValue)) {
-                    ForEach(widgets) { widget in
-                        card(for: widget, activity: activity)
-                            .contextMenu {
-                                Button {
-                                    removeWidget(widget)
-                                } label: {
-                                    Label("Remove from Dashboard", systemImage: "minus.circle")
+                    .padding(.top, 40)
+                } else {
+                    DashboardGridLayout(spans: widgets.map(\.width.rawValue)) {
+                        ForEach(widgets) { widget in
+                            card(for: widget, activity: activity)
+                                .contextMenu {
+                                    Button {
+                                        removeWidget(widget)
+                                    } label: {
+                                        Label("Remove from Dashboard", systemImage: "minus.circle")
+                                    }
                                 }
-                            }
+                        }
+                        .reorderable()
                     }
-                    .reorderable()
+                    .reorderContainer(for: DashboardWidget.self) { difference in
+                        apply(difference)
+                    }
                 }
-                .reorderContainer(for: DashboardWidget.self) { difference in
-                    apply(difference)
-                }
-                .padding(.horizontal)
-                .padding(.bottom)
             }
+            .padding(.horizontal)
+            .padding(.bottom)
         }
         .syncRefreshable(using: syncCoordinator)
-        .navigationTitle("Dashboard")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -76,6 +82,7 @@ struct Dashboard: View {
             AddDashboardWidgetSheet(
                 widgets: library.filter { !placedIDs.contains($0.id) },
                 transactions: transactions,
+                currency: currency,
                 onAdd: addWidget,
                 onCreateNumeric: {
                     createWidget(.numericPlaceholder(index: nextCustomWidgetIndex))
@@ -92,6 +99,40 @@ struct Dashboard: View {
         }
     }
 
+    private func dashboardTitle(currency: Currency, currencies: [Currency]) -> some View {
+        HStack(spacing: 10) {
+            Text("Dashboard")
+                .font(.largeTitle.bold())
+                .accessibilityAddTraits(.isHeader)
+
+            Menu {
+                Picker("Currency", selection: Binding(get: { currency.code }, set: { selectedCurrencyCode = $0 })) {
+                    ForEach(currencies.isEmpty ? [currency] : currencies, id: \.code) { option in
+                        Text(option.code).tag(option.code)
+                    }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(currency.code)
+                    Image(systemName: "chevron.down")
+                        .imageScale(.small)
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.primary)
+                .fixedSize()
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(.quaternary, in: Capsule())
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Currency")
+            .accessibilityValue(Text(currency.code))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     private var nextCustomWidgetIndex: Int {
         records.count { record in
             if case .custom? = record.widget { return true }
@@ -105,7 +146,10 @@ struct Dashboard: View {
         case .builtIn(let builtIn):
             BuiltInDashboardWidgetCard(widget: builtIn, activity: activity)
         case .custom(let definition):
-            DashboardWidgetCard(widget: definition, result: evaluator.evaluate(definition, transactions: transactions))
+            let evaluator = DashboardWidgetEvaluator(currency: activity.currency)
+            DashboardWidgetCard(widget: definition,
+                                result: evaluator.evaluate(definition, transactions: transactions, now: today),
+                                currency: activity.currency)
         }
     }
 

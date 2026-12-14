@@ -2,7 +2,7 @@ import Foundation
 
 nonisolated struct DashboardWidgetChartPoint: Identifiable, Hashable, Sendable {
     let date: Date
-    let valueInCents: Int
+    let amount: Int
 
     var id: Date {
         date
@@ -15,7 +15,11 @@ nonisolated enum DashboardWidgetResult: Hashable, Sendable {
 }
 
 nonisolated struct DashboardWidgetEvaluator {
-    private let valueEvaluator = WidgetValueEvaluator()
+    private let valueEvaluator: WidgetValueEvaluator
+
+    init(currency: Currency) {
+        valueEvaluator = WidgetValueEvaluator(currency: currency)
+    }
 
     func evaluate(_ widget: DashboardWidgetDefinition, transactions: [Transaction], calendar: Calendar = TransactionDate.calendar, now: Date = TransactionDate.today()) -> DashboardWidgetResult {
         switch widget.type {
@@ -68,7 +72,7 @@ nonisolated struct DashboardWidgetEvaluator {
         return groups.keys.sorted().map { date in
             DashboardWidgetChartPoint(
                 date: date,
-                valueInCents: evaluateScalar(widget, transactions: groups[date] ?? [], calendar: calendar, now: now)
+                amount: evaluateScalar(widget, transactions: groups[date] ?? [], calendar: calendar, now: now)
             )
         }
     }

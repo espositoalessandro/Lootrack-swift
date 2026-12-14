@@ -5,11 +5,10 @@ struct AddDashboardWidgetSheet: View {
 
     let widgets: [DashboardWidget]
     let transactions: [Transaction]
+    let currency: Currency
     let onAdd: (DashboardWidget) -> Void
     let onCreateNumeric: () -> Void
     let onCreateChart: () -> Void
-
-    private let evaluator = DashboardWidgetEvaluator()
 
     private var builtIns: [BuiltInDashboardWidget] {
         let availableIDs = Set(widgets.map(\.id))
@@ -25,6 +24,8 @@ struct AddDashboardWidgetSheet: View {
     }
 
     var body: some View {
+        let evaluator = DashboardWidgetEvaluator(currency: currency)
+
         NavigationStack {
             ScrollView {
                 if widgets.isEmpty {
@@ -44,7 +45,9 @@ struct AddDashboardWidgetSheet: View {
                                 Button {
                                     add(.custom(widget))
                                 } label: {
-                                    DashboardWidgetCard(widget: widget, result: evaluator.evaluate(widget, transactions: transactions))
+                                    DashboardWidgetCard(widget: widget,
+                                                        result: evaluator.evaluate(widget, transactions: transactions),
+                                                        currency: currency)
                                         .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)

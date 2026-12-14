@@ -24,6 +24,9 @@ struct BuiltInDashboardWidgetCard: View {
             }
         }
         .background(.thinMaterial, in: .rect(cornerRadius: 20))
+        .onChange(of: activity.currency) { _, _ in
+            selectedBalanceMonth = nil
+        }
     }
 
     private var heading: some View {
@@ -72,8 +75,8 @@ struct BuiltInDashboardWidgetCard: View {
                     .accessibilityLabel(Text("Net"))
                     .accessibilityValue(Text(formattedNet(totals.net)))
                 Divider()
-                metric("Income", cents: totals.income)
-                metric("Expenses", cents: totals.expenses)
+                metric("Income", amount: totals.income)
+                metric("Expenses", amount: totals.expenses)
             } else {
                 emptyMessage("No transactions this month.")
             }
@@ -88,7 +91,7 @@ struct BuiltInDashboardWidgetCard: View {
                 emptyMessage("No expenses this month.")
             } else {
                 let total = activity.totals(for: month).expenses
-                metric("Total Expenses", cents: total)
+                metric("Total Expenses", amount: total)
                     .fontWeight(.semibold)
                 Divider()
                 categoryRows(rows, total: total)
@@ -130,7 +133,7 @@ struct BuiltInDashboardWidgetCard: View {
             let net = activity.totals(for: month).net
             BarMark(
                 x: .value("Month", month, unit: .month, calendar: calendar),
-                y: .value("Net", Double(net) / 100)
+                y: .value("Net", activity.currency.majorUnits(for: net))
             )
             .foregroundStyle(netColor(net))
             .cornerRadius(3)
@@ -155,8 +158,8 @@ struct BuiltInDashboardWidgetCard: View {
         .chartYAxis {
             AxisMarks(values: .automatic(desiredCount: 3)) {
                 AxisGridLine()
-                AxisValueLabel(format: FloatingPointFormatStyle<Double>.Currency(code: Currency.euro.code)
-                    .precision(.fractionLength(0))
+                AxisValueLabel(format: Decimal.FormatStyle.Currency(code: activity.currency.code)
+                    .precision(.fractionLength(0 ... activity.currency.fractionDigits))
                     .locale(locale))
             }
         }
@@ -188,7 +191,7 @@ struct BuiltInDashboardWidgetCard: View {
             let net = activity.totals(for: month).net
 
             if left < viewport.maxX, right > viewport.minX,
-               let y = proxy.position(forY: Double(net) / 100) {
+               let y = proxy.position(forY: activity.currency.majorUnits(for: net)) {
                 BalanceTooltipLayout(viewport: viewport,
                                      barTip: CGPoint(x: (left + right) / 2, y: plot.minY + y),
                                      aboveBar: net >= 0) {
@@ -212,8 +215,8 @@ struct BuiltInDashboardWidgetCard: View {
                 emptyMessage("Add transactions to see monthly averages.")
             } else {
                 monthCountLabel
-                metric("Income", cents: activity.averageIncome)
-                metric("Expenses", cents: activity.averageExpenses)
+                metric("Income", amount: activity.averageIncome)
+                metric("Expenses", amount: activity.averageExpenses)
                 Divider()
                 LabeledContent("Net") {
                     netAmount(activity.averageNet)
@@ -229,34 +232,34 @@ struct BuiltInDashboardWidgetCard: View {
             .foregroundStyle(.secondary)
     }
 
-    private func headlineNet(_ cents: Int) -> some View {
-        netAmount(cents)
+    private func headlineNet(_ amount: Int) -> some View {
+        netAmount(amount)
             .font(.largeTitle.weight(.bold))
             .minimumScaleFactor(0.65)
             .lineLimit(1)
     }
 
-    private func netAmount(_ cents: Int) -> some View {
-        Text(formattedNet(cents))
+    private func netAmount(_ amount: Int) -> some View {
+        Text(formattedNet(amount))
             .monospacedDigit()
-            .foregroundStyle(netColor(cents))
+            .foregroundStyle(netColor(amount))
     }
 
-    private func formattedNet(_ cents: Int) -> String {
-        Currency.euro.formattedAmount(cents, locale: settings.resolvedLocale, showPositiveSign: true)
+    private func formattedNet(_ amount: Int) -> String {
+        activity.currency.formattedAmount(amount, locale: settings.resolvedLocale, showPositiveSign: true)
     }
 
-    private func netColor(_ cents: Int) -> Color {
-        switch cents.signum() {
+    private func netColor(_ amount: Int) -> Color {
+        switch amount.signum() {
         case 1: .green
         case -1: .red
         default: .primary
         }
     }
 
-    private func metric(_ title: LocalizedStringKey, cents: Int) -> some View {
+    private func metric(_ title: LocalizedStringKey, amount: Int) -> some View {
         LabeledContent(title) {
-            Text(settings.formattedAmount(cents))
+            Text(settings.formattedAmount(amount, currency: activity.currency))
                 .monospacedDigit()
         }
     }
@@ -273,8 +276,8 @@ struct BuiltInDashboardWidgetCard: View {
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
                 ForEach(showAllCategories ? rows[...] : rows.prefix(4)) { row in
                     categoryRow(row)
-                    if total > 0, row.currentCents > 0 {
-                        ProgressView(value: min(Double(row.currentCents) / Double(total), 1))
+                    if total > 0, row.currentAmount > 0 {
+                        ProgressView(value: min(Double(row.currentAmount) / Double(total), 1))
                             .padding(.bottom, 4)
                             .accessibilityHidden(true)
                     }
@@ -304,7 +307,7 @@ struct BuiltInDashboardWidgetCard: View {
     }
 
     private func categoryRow(_ row: DashboardActivity.CategorySpending) -> some View {
-        let average = settings.formattedAmount(row.averageCents)
+        let average = settings.formattedAmount(row.averageAmount, currency: activity.currency)
 
         return GridRow {
             Group {
@@ -316,7 +319,7 @@ struct BuiltInDashboardWidgetCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            Text(settings.formattedAmount(row.currentCents))
+            Text(settings.formattedAmount(row.currentAmount, currency: activity.currency))
                 .multilineTextAlignment(.trailing)
                 .gridColumnAlignment(.trailing)
 

@@ -1,13 +1,15 @@
 import Foundation
 
 nonisolated struct WidgetValueEvaluator {
+    let currency: Currency
+
     func evaluate(_ value: WidgetValue, transactions: [Transaction], calendar: Calendar = TransactionDate.calendar, now: Date = TransactionDate.today()) -> Int {
         let transactions = transactions.filter { matches($0, filter: value.filter, calendar: calendar, now: now) }
         return aggregate(transactions, using: value.aggregation)
     }
     
     func matches(_ transaction: Transaction, filter: WidgetFilter, calendar: Calendar = TransactionDate.calendar, now: Date = TransactionDate.today()) -> Bool {
-        guard transaction.deletedAt == nil, transaction.currencyCode == Currency.euro.code else {
+        guard transaction.deletedAt == nil, transaction.currencyCode == currency.code else {
             return false
         }
         
@@ -15,11 +17,14 @@ nonisolated struct WidgetValueEvaluator {
             return false
         }
         
-        if let minimumAmountInCents = filter.minimumAmountInCents, transaction.amount < minimumAmountInCents {
+        // Saved widget limits are in hundredths of a major unit.
+        if let minimumAmountInCents = filter.minimumAmountInCents,
+           currency.majorUnits(for: transaction.amount) < Decimal(minimumAmountInCents) / 100 {
             return false
         }
         
-        if let maximumAmountInCents = filter.maximumAmountInCents, transaction.amount > maximumAmountInCents {
+        if let maximumAmountInCents = filter.maximumAmountInCents,
+           currency.majorUnits(for: transaction.amount) > Decimal(maximumAmountInCents) / 100 {
             return false
         }
         

@@ -10,14 +10,15 @@ struct DashboardActivity {
     struct CategorySpending: Identifiable {
         let id: UUID?
         let name: String?
-        let currentCents: Int
-        let averageCents: Int
+        let currentAmount: Int
+        let averageAmount: Int
     }
 
     let currentMonth: Date
     let firstMonth: Date
     let lastMonth: Date
     let totals: Totals
+    let currency: Currency
 
     var loggedMonthCount: Int { monthlyTotals.count }
     var averageIncome: Int { monthlyAverage(totals.income) }
@@ -30,7 +31,7 @@ struct DashboardActivity {
     private let monthlySpending: [Date: [UUID?: Int]]
     private let spendingTotalsByCategory: [UUID?: Int]
 
-    init(transactions: [Transaction], categories: [Category], now: Date = TransactionDate.today()) {
+    init(transactions: [Transaction], categories: [Category], currency: Currency, now: Date = TransactionDate.today()) {
         let calendar = TransactionDate.calendar
         let currentMonth = calendar.dateInterval(of: .month, for: now)?.start ?? now
         let categoryNames = Dictionary(uniqueKeysWithValues: categories.filter { $0.deletedAt == nil }.map { ($0.id, $0.name) })
@@ -39,7 +40,7 @@ struct DashboardActivity {
         var monthlySpending: [Date: [UUID?: Int]] = [:]
         var spendingTotalsByCategory: [UUID?: Int] = [:]
 
-        for transaction in transactions where transaction.deletedAt == nil && transaction.currencyCode == Currency.euro.code {
+        for transaction in transactions where transaction.deletedAt == nil && transaction.currencyCode == currency.code {
             guard let month = calendar.dateInterval(of: .month, for: transaction.occurredOn)?.start else { continue }
 
             let amount = transaction.amount
@@ -62,6 +63,7 @@ struct DashboardActivity {
         firstMonth = min(monthlyTotals.keys.min() ?? currentMonth, currentMonth)
         lastMonth = max(monthlyTotals.keys.max() ?? currentMonth, currentMonth)
         self.totals = totals
+        self.currency = currency
         self.categoryNames = categoryNames
         self.monthlyTotals = monthlyTotals
         self.monthlySpending = monthlySpending
@@ -83,25 +85,25 @@ struct DashboardActivity {
 
     func spendingByCategory(in month: Date) -> [CategorySpending] {
         let currentSpending = monthlySpending[month] ?? [:]
-        return spendingTotalsByCategory.map { id, cents in
+        return spendingTotalsByCategory.map { id, amount in
             CategorySpending(id: id,
                              name: id.flatMap { categoryNames[$0] },
-                             currentCents: currentSpending[id] ?? 0,
-                             averageCents: monthlyAverage(cents))
+                             currentAmount: currentSpending[id] ?? 0,
+                             averageAmount: monthlyAverage(amount))
         }
         .sorted { lhs, rhs in
-            if lhs.currentCents != rhs.currentCents { return lhs.currentCents > rhs.currentCents }
-            if lhs.averageCents != rhs.averageCents { return lhs.averageCents > rhs.averageCents }
+            if lhs.currentAmount != rhs.currentAmount { return lhs.currentAmount > rhs.currentAmount }
+            if lhs.averageAmount != rhs.averageAmount { return lhs.averageAmount > rhs.averageAmount }
             let nameOrder = (lhs.name ?? "").localizedStandardCompare(rhs.name ?? "")
             if nameOrder != .orderedSame { return nameOrder == .orderedAscending }
             return (lhs.id?.uuidString ?? "") < (rhs.id?.uuidString ?? "")
         }
     }
 
-    private func monthlyAverage(_ cents: Int) -> Int {
+    private func monthlyAverage(_ amount: Int) -> Int {
         guard loggedMonthCount > 0 else { return 0 }
 
-        let (quotient, remainder) = cents.quotientAndRemainder(dividingBy: loggedMonthCount)
+        let (quotient, remainder) = amount.quotientAndRemainder(dividingBy: loggedMonthCount)
         return abs(remainder) * 2 < loggedMonthCount ? quotient : quotient + remainder.signum()
     }
 }

@@ -7,6 +7,7 @@ struct DashboardWidgetCard: View {
     
     let widget: DashboardWidgetDefinition
     let result: DashboardWidgetResult
+    let currency: Currency
     
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -25,10 +26,10 @@ struct DashboardWidgetCard: View {
     @ViewBuilder
     private var widgetContent: some View {
         switch result {
-        case .numeric(let valueInCents):
+        case .numeric(let amount):
             Spacer(minLength: 8)
             
-            Text(settings.formattedAmount(valueInCents))
+            Text(settings.formattedAmount(amount, currency: currency))
                 .font(.title2)
                 .fontWeight(.bold)
                 .monospacedDigit()
@@ -36,7 +37,7 @@ struct DashboardWidgetCard: View {
                 .minimumScaleFactor(0.7)
             
         case .chart(let points):
-            Text(settings.formattedAmount(points.last?.valueInCents ?? 0))
+            Text(settings.formattedAmount(points.last?.amount ?? 0, currency: currency))
                 .font(.title2)
                 .fontWeight(.bold)
                 .monospacedDigit()
@@ -44,10 +45,11 @@ struct DashboardWidgetCard: View {
             Chart(points) { point in
                 LineMark(
                     x: .value("Period", point.date),
-                    y: .value("Value", point.valueInCents)
+                    y: .value("Value", currency.majorUnits(for: point.amount))
                 )
                 .foregroundStyle(Color.accentColor)
                 .interpolationMethod(.catmullRom)
+                .accessibilityValue(Text(settings.formattedAmount(point.amount, currency: currency)))
             }
             .chartXAxis(.hidden)
             .chartYAxis(.hidden)
