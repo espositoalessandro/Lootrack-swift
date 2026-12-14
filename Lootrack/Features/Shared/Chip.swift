@@ -5,17 +5,20 @@ struct Chip: View {
 
     let leadingSystemImage: String?
     let trailingSystemImage: String?
+    let fill: AnyShapeStyle
 
     let action: (() -> Void)?
 
     init(_ text: String,
          leadingSystemImage: String? = nil,
          trailingSystemImage: String? = nil,
+         fill: AnyShapeStyle = AnyShapeStyle(.quaternary),
          action: (() -> Void)? = nil)
     {
         self.text = text
         self.leadingSystemImage = leadingSystemImage
         self.trailingSystemImage = trailingSystemImage
+        self.fill = fill
         self.action = action
     }
 
@@ -51,7 +54,7 @@ struct Chip: View {
         .padding(.vertical,
                  5)
         .foregroundStyle(.primary)
-        .background(.quaternary,
+        .background(fill,
                     in: Capsule())
         .contentShape(Capsule())
     }

@@ -1,5 +1,6 @@
 import SwiftData
 import SwiftUI
+import UIKit
 
 private nonisolated enum TransactionScrollTarget: Hashable, Sendable {
     case top
@@ -18,6 +19,12 @@ private struct TransactionScrollContext: Equatable {
     var showsAddTransactionFAB = true
 }
 
+private struct TransactionSearchTag: Identifiable, Equatable {
+    let name: String
+
+    var id: String { name }
+}
+
 struct TransactionListView: View {
     @State
     private var editingTransaction: Transaction?
@@ -30,6 +37,9 @@ struct TransactionListView: View {
 
     @State
     private var searchQuery = ""
+
+    @State
+    private var selectedTags: [TransactionSearchTag] = []
 
     @State
     private var error: TransactionServiceError?
@@ -72,22 +82,31 @@ struct TransactionListView: View {
     }
 
     private var filteredTransactions: [Transaction] {
-        let normalizedSearch =
-            searchQuery
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+        let tagNames = Set(selectedTags.map(\.name))
+        let matchingFilters = transactions.filter { transaction in
+            matchesFilter(transaction)
+                && (tagNames.isEmpty || tagNames.isSubset(of: Tag.normalizedTags(transaction.tags)))
+        }
+
+        let query = searchQuery
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+
+        guard !query.isEmpty else { return matchingFilters }
+
+        let categoryNames = categoryNamesById
+        let subcategoryNames = subcategoryNamesById
+        let uncategorized = String(localized: "Uncategorized")
+
+        return matchingFilters.filter { transaction in
+            let categoryName = transaction.categoryId.flatMap { categoryNames[$0] } ?? uncategorized
+            let subcategoryName = transaction.subcategoryId.flatMap { subcategoryNames[$0] } ?? ""
+            let type = transaction.type == .expense ? "expense" : "income"
+
+            return [transaction.note, categoryName, subcategoryName, type]
+                .joined(separator: " ")
                 .lowercased()
-
-        return transactions.filter { transaction in
-            guard matchesFilter(transaction) else {
-                return false
-            }
-
-            guard !normalizedSearch.isEmpty else {
-                return true
-            }
-
-            return searchableText(for: transaction)
-                .contains(normalizedSearch)
+                .contains(query)
         }
     }
 
@@ -100,6 +119,7 @@ struct TransactionListView: View {
 
         TransactionScrollView(firstMonth: groups.first?.date,
                               searchQuery: $searchQuery,
+                              selectedTags: $selectedTags,
                               formatMonth: formattedMonth,
                               addTransaction: { showingAddTransaction = true })
         {
@@ -170,36 +190,6 @@ struct TransactionListView: View {
         case .income:
             transaction.type == .income
         }
-    }
-
-    // MARK: - Search
-
-    private func searchableText(for transaction: Transaction) -> String {
-        let categoryName =
-            transaction.categoryId
-                .flatMap {
-                    categoryNamesById[$0]
-                }
-                ?? String(localized: "Uncategorized")
-
-        let subcategoryName =
-            transaction.subcategoryId
-                .flatMap {
-                    subcategoryNamesById[$0]
-                }
-                ?? ""
-
-        let tags = transaction.tags.joined(separator: " ")
-
-        return [transaction.note,
-                categoryName,
-                subcategoryName,
-                tags,
-                transaction.type == .expense
-                    ? "expense"
-                    : "income"]
-            .joined(separator: " ")
-            .lowercased()
     }
 
     // MARK: - Headers
@@ -341,6 +331,9 @@ private struct TransactionScrollView<Content: View>: View {
     @Binding
     var searchQuery: String
 
+    @Binding
+    var selectedTags: [TransactionSearchTag]
+
     let formatMonth: (Date) -> String
     let addTransaction: () -> Void
 
@@ -362,8 +355,21 @@ private struct TransactionScrollView<Content: View>: View {
     @State
     private var refreshDidFinish = false
 
+    @State
+    private var isSearchPresented = false
+
+    @State
+    private var isKeyboardVisible = false
+
     @Environment(SyncCoordinator.self)
     private var syncCoordinator
+
+    @Query(TagQueries.byName)
+    private var tags: [Tag]
+
+    private var showsAddTransactionFAB: Bool {
+        visibleContext.showsAddTransactionFAB && !isKeyboardVisible
+    }
 
     private var currentContext: TransactionScrollContext {
         switch position.viewID(type: TransactionScrollTarget.self) {
@@ -426,9 +432,20 @@ private struct TransactionScrollView<Content: View>: View {
             }
         }
         .searchable(text: $searchQuery,
+                    tokens: $selectedTags,
+                    isPresented: $isSearchPresented,
                     prompt: "Search transactions")
+        { tag in
+            Label(tag.name, systemImage: "tag")
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            isKeyboardVisible = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            isKeyboardVisible = false
+        }
         .overlay(alignment: .bottom) {
-            if visibleContext.showsAddTransactionFAB {
+            if showsAddTransactionFAB {
                 addTransactionFAB
                     .padding(.bottom, 18)
                     .transition(.scale(scale: 0.8, anchor: .bottom)
@@ -436,7 +453,43 @@ private struct TransactionScrollView<Content: View>: View {
             }
         }
         .animation(.easeInOut(duration: 0.2),
-                   value: visibleContext.showsAddTransactionFAB)
+                   value: showsAddTransactionFAB)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if isSearchPresented, isKeyboardVisible, !tags.isEmpty {
+                tagPicker
+            }
+        }
+    }
+
+    private var tagPicker: some View {
+        ScrollView(.horizontal) {
+            LazyHStack(spacing: 8) {
+                ForEach(tags, id: \.name) { tag in
+                    let searchTag = TransactionSearchTag(name: tag.name)
+                    let isSelected = selectedTags.contains(searchTag)
+                    Button {
+                        if let index = selectedTags.firstIndex(of: searchTag) {
+                            selectedTags.remove(at: index)
+                        } else {
+                            selectedTags.append(searchTag)
+                        }
+                    } label: {
+                        Chip(tag.name,
+                             leadingSystemImage: isSelected ? "checkmark" : "tag",
+                             fill: AnyShapeStyle(Color(uiColor: .systemGray5)))
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(tag.name)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .scrollIndicators(.hidden)
+        .accessibilityLabel("Filter by tag")
     }
 
     private var addTransactionFAB: some View {
