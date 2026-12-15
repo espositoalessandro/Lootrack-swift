@@ -74,7 +74,7 @@ struct CategoryRow: View {
                 Spacer(minLength: 12)
 
                 Text(typeLabel)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(category.type == .expense ? Color.red : Color.green)
 
                 Image(systemName:
                     "chevron.right")

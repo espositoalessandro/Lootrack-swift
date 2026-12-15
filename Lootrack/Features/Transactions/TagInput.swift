@@ -26,20 +26,18 @@ struct TagInput: View {
     }
 
     private var suggestions: [Tag] {
-        guard !trimmedInput.isEmpty else {
-            return []
-        }
+        let query = trimmedInput
+        let selectedTags = Set(tags)
 
-        return Array(availableTags
-            .filter { tag in
-                !tags.contains(tag.name)
-                    && tag.name
-                    .localizedCaseInsensitiveContains(trimmedInput)
-            }
-            .prefix(5))
+        return availableTags.filter { tag in
+            !selectedTags.contains(tag.name)
+                && (query.isEmpty || tag.name.localizedCaseInsensitiveContains(query))
+        }
     }
 
     var body: some View {
+        let visibleSuggestions = suggestions
+
         VStack(alignment: .leading,
                spacing: 10)
         {
@@ -74,10 +72,10 @@ struct TagInput: View {
                     }
             }
 
-            if !suggestions.isEmpty {
+            if !visibleSuggestions.isEmpty {
                 ScrollView(.horizontal) {
-                    HStack(spacing: 8) {
-                        ForEach(suggestions,
+                    LazyHStack(spacing: 8) {
+                        ForEach(visibleSuggestions,
                                 id: \.name)
                         { tag in
                             Chip(tag.name,
@@ -88,7 +86,9 @@ struct TagInput: View {
 
                                 input = ""
 
-                                restoreFocus()
+                                if isFocused {
+                                    restoreFocus()
+                                }
                             }
                         }
                     }
@@ -111,9 +111,9 @@ struct TagInput: View {
                 onNeedsVisibility()
             }
         }
-        .onChange(of: suggestions.count) {
+        .onChange(of: visibleSuggestions.count) {
             guard isFocused,
-                  !suggestions.isEmpty
+                  !visibleSuggestions.isEmpty
             else {
                 return
             }
