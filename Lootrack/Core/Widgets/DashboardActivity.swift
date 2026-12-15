@@ -19,6 +19,7 @@ struct DashboardActivity {
     let lastMonth: Date
     let totals: Totals
     let currency: Currency
+    let dateRange: ClosedRange<Date>?
 
     var loggedMonthCount: Int { monthlyTotals.count }
     var averageIncome: Int { monthlyAverage(totals.income) }
@@ -31,9 +32,16 @@ struct DashboardActivity {
     private let monthlySpending: [Date: [UUID?: Int]]
     private let spendingTotalsByCategory: [UUID?: Int]
 
-    init(transactions: [Transaction], categories: [Category], currency: Currency, now: Date = TransactionDate.today()) {
+    init(
+        transactions: [Transaction],
+        categories: [Category],
+        currency: Currency,
+        now: Date = TransactionDate.today(),
+        dateRange: ClosedRange<Date>? = nil
+    ) {
         let calendar = TransactionDate.calendar
         let currentMonth = calendar.dateInterval(of: .month, for: now)?.start ?? now
+        let days = dateRange.map { calendar.startOfDay(for: $0.lowerBound) ... calendar.startOfDay(for: $0.upperBound) }
         let categoryNames = Dictionary(uniqueKeysWithValues: categories.filter { $0.deletedAt == nil }.map { ($0.id, $0.name) })
         var totals = Totals()
         var monthlyTotals: [Date: Totals] = [:]
@@ -41,6 +49,7 @@ struct DashboardActivity {
         var spendingTotalsByCategory: [UUID?: Int] = [:]
 
         for transaction in transactions where transaction.deletedAt == nil && transaction.currencyCode == currency.code {
+            if let days, !days.contains(calendar.startOfDay(for: transaction.occurredOn)) { continue }
             guard let month = calendar.dateInterval(of: .month, for: transaction.occurredOn)?.start else { continue }
 
             let amount = transaction.amount
@@ -60,10 +69,16 @@ struct DashboardActivity {
 
         self.calendar = calendar
         self.currentMonth = currentMonth
-        firstMonth = min(monthlyTotals.keys.min() ?? currentMonth, currentMonth)
-        lastMonth = max(monthlyTotals.keys.max() ?? currentMonth, currentMonth)
+        if let days {
+            firstMonth = calendar.dateInterval(of: .month, for: days.lowerBound)?.start ?? days.lowerBound
+            lastMonth = calendar.dateInterval(of: .month, for: days.upperBound)?.start ?? days.upperBound
+        } else {
+            firstMonth = min(monthlyTotals.keys.min() ?? currentMonth, currentMonth)
+            lastMonth = max(monthlyTotals.keys.max() ?? currentMonth, currentMonth)
+        }
         self.totals = totals
         self.currency = currency
+        self.dateRange = days
         self.categoryNames = categoryNames
         self.monthlyTotals = monthlyTotals
         self.monthlySpending = monthlySpending

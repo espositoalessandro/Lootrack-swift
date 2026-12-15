@@ -1,5 +1,6 @@
 import Charts
 import SwiftUI
+import UIKit
 
 struct DashboardWidgetCard: View {
     @Environment(AppSettings.self)
@@ -7,6 +8,9 @@ struct DashboardWidgetCard: View {
 
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .caption2) private var extraDateLabelHeight: CGFloat = 14
+    @ScaledMetric(relativeTo: .caption2) private var dateLabelFontSize: CGFloat = 11
+    @State private var plotWidth: CGFloat = 0
     
     let widget: DashboardWidgetDefinition
     let result: DashboardWidgetResult
@@ -48,8 +52,18 @@ struct DashboardWidgetCard: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             
-        case .chart(let points):
-            chart(points)
+        case .chart(let points, let overallValue):
+            VStack(alignment: .leading, spacing: 10) {
+                if let overallValue {
+                    DashboardNetAmount(
+                        amount: overallValue,
+                        currency: currency,
+                        showsSignAndColor: widget.showSignedOverallValue == true
+                    )
+                    .headline
+                }
+                chart(points)
+            }
         }
     }
 
@@ -59,21 +73,20 @@ struct DashboardWidgetCard: View {
             let calendar = TransactionDate.calendar
             // The evaluator already omits empty periods. Plot their positions
             // rather than elapsed time so gaps do not take up chart space.
-            let wideVisibleLength = 20.0
             let count = Double(points.count)
             let style = widget.chartStyle ?? .line
-            let zoom = min(1, max(0, widget.chartZoom ?? style.defaultZoom))
+            let zoom = count > 1 ? min(1, max(0, widget.chartZoom ?? style.defaultZoom)) : 0
 
-            // Fit uses exactly the populated groups, even for short series.
-            // Wide preserves the original twenty-slot viewport.
+            // Wide shows up to half the periods, capped at twenty, with room for at least one.
+            let wideVisibleLength = max(1, min(20, count / 2))
             let visibleLength = count + (wideVisibleLength - count) * zoom
-            let fullLength = max(count, visibleLength)
+            let isScrollable = count > visibleLength
 
-            // Extra space is only needed when the selected density exceeds
-            // the number of groups. Keep those short series centered.
-            let domainStart = -0.5 - (fullLength - count) / 2
-            let domainEnd = domainStart + fullLength
+            let domainStart = -0.5
+            let domainEnd = count - 0.5
             let visibleStart = domainEnd - visibleLength
+            let dateLabels = points.map { dateLabelText(for: $0.date) }
+            let dateMarks = dateMarks(for: dateLabels, domain: domainStart ... domainEnd, visibleLength: visibleLength)
 
             Chart(points.indices, id: \.self) { index in
                 let point = points[index]
@@ -116,26 +129,19 @@ struct DashboardWidgetCard: View {
                 }
             }
             .chartXScale(domain: domainStart ... domainEnd, range: .plotDimension(padding: 0))
-            .chartScrollableAxes(fullLength > visibleLength ? .horizontal : [])
+            .chartScrollableAxes(isScrollable ? .horizontal : [])
             .chartXVisibleDomain(length: visibleLength)
             .chartScrollPosition(initialX: visibleStart)
             .chartXAxis {
-                AxisMarks(preset: .aligned, values: points.indices.map(Double.init)) { value in
-                    if let position = value.as(Double.self), let index = Int(exactly: position), points.indices.contains(index) {
-                        let isFirst = index == points.startIndex
-                        let isEndpoint = isFirst || index == points.count - 1
-                        let edgeDistance = min(position - domainStart, domainEnd - position)
-                        // Shift end labels inward only as far as the visible space requires.
-                        let anchorInset = min(0.5, edgeDistance / visibleLength * 6)
-                        let anchorX = isEndpoint ? (isFirst ? anchorInset : 1 - anchorInset) : 0.5
-
-                        AxisValueLabel(
-                            centered: false,
-                            anchor: UnitPoint(x: anchorX, y: 0),
-                            collisionResolution: .greedy(priority: isEndpoint ? 1 : 0, minimumSpacing: 4),
-                            offsetsMarks: false
-                        ) {
-                            Text(points[index].date, format: axisDateFormat)
+                AxisMarks(preset: .aligned, values: dateMarks.keys.sorted()) { value in
+                    if let position = value.as(Double.self),
+                       let index = dateMarks[position] ?? dateMarks.first(where: { abs($0.key - position) < 0.000_1 })?.value
+                    {
+                        AxisValueLabel(centered: false, anchor: .top, collisionResolution: .disabled, offsetsMarks: false) {
+                            Text(verbatim: dateLabels[index])
+                                .font(.system(size: dateLabelFontSize))
+                                .multilineTextAlignment(.center)
+                                .accessibilityLabel(Text(points[index].date, format: axisDateFormat))
                         }
                     }
                 }
@@ -150,9 +156,19 @@ struct DashboardWidgetCard: View {
                         .locale(settings.resolvedLocale))
                 }
             }
+            .chartOverlay { proxy in
+                Color.clear
+                    .onGeometryChange(for: CGFloat.self) { geometry in
+                        (proxy.plotContainerFrame ?? proxy.plotFrame).map { geometry[$0].width } ?? 0
+                    } action: { width in
+                        plotWidth = width
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             .environment(\.calendar, calendar)
             .environment(\.timeZone, calendar.timeZone)
-            .frame(height: 146)
+            .frame(height: 146 + (usesStackedDates ? extraDateLabelHeight : 0))
             .id(ChartViewport(grouping: widget.grouping,
                               first: first.date,
                               last: last.date,
@@ -167,22 +183,63 @@ struct DashboardWidgetCard: View {
         }
     }
 
-    private var axisDateFormat: Date.FormatStyle {
-        var style: Date.FormatStyle
+    private func dateMarks(for labels: [String], domain: ClosedRange<Double>, visibleLength: Double) -> [Double: Int] {
+        guard plotWidth > 0 else { return [:] }
 
+        let font = UIFont.systemFont(ofSize: dateLabelFontSize)
+        let lines = Set(labels.flatMap { $0.split(separator: "\n") })
+        let width = lines.map { (String($0) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        let unitsPerPoint = visibleLength / Double(plotWidth)
+        let spacing = Double(ceil(width) + 4) * unitsPerPoint
+        let edgeInset = spacing / 2
+        let lastIndex = labels.count - 1
+        let first = max(0, domain.lowerBound + edgeInset)
+        let last = min(Double(lastIndex), domain.upperBound - edgeInset)
+        guard last - first >= spacing else { return [Double(lastIndex): lastIndex] }
+
+        // Keep the end dates readable at the scroll limits. Interior labels sit on data points.
+        var marks = [first: 0, last: lastIndex]
+        let interiorStart = (first + spacing).rounded(.up)
+        let interiorEnd = (last - spacing).rounded(.down)
+        guard interiorStart <= interiorEnd else { return marks }
+
+        let distance = interiorEnd - interiorStart
+        let intervals = Int(distance / max(1, spacing.rounded(.up)))
+        for offset in 0 ... intervals {
+            let fraction = intervals == 0 ? 0.5 : Double(offset) / Double(intervals)
+            let position = interiorStart + fraction * distance
+            let index = Int(position.rounded())
+            marks[Double(index)] = index
+        }
+        return marks
+    }
+
+    private func dateLabelText(for date: Date) -> String {
+        guard usesStackedDates else { return date.formatted(axisDateFormat) }
+        let month = date.formatted(localizedDateFormat.month(.abbreviated)).uppercased(with: locale)
+        let day = date.formatted(localizedDateFormat.day())
+        return "\(month)\n\(day)"
+    }
+
+    private var usesStackedDates: Bool {
+        widget.grouping == .day || widget.grouping == .week
+    }
+
+    private var localizedDateFormat: Date.FormatStyle {
+        Date.FormatStyle(locale: locale,
+                         calendar: TransactionDate.calendar,
+                         timeZone: TransactionDate.timeZone)
+    }
+
+    private var axisDateFormat: Date.FormatStyle {
         switch widget.grouping ?? .month {
         case .day, .week:
-            style = .dateTime.day().month(.abbreviated)
+            localizedDateFormat.day().month(.abbreviated)
         case .month:
-            style = .dateTime.month(.abbreviated).year(.twoDigits)
+            localizedDateFormat.month(.abbreviated).year(.twoDigits)
         case .year:
-            style = .dateTime.year()
+            localizedDateFormat.year()
         }
-
-        style.locale = locale
-        style.timeZone = TransactionDate.timeZone
-        style.calendar = TransactionDate.calendar
-        return style
     }
 
     private var minimumHeight: CGFloat {

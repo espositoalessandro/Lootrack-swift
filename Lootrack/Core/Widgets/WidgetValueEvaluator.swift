@@ -3,7 +3,12 @@ import Foundation
 nonisolated struct WidgetValueEvaluator {
     let currency: Currency
 
-    func evaluate(_ value: WidgetValue, transactions: [Transaction], calendar: Calendar = TransactionDate.calendar, now: Date = TransactionDate.today()) -> Int {
+    func evaluate(
+        _ value: WidgetValue,
+        transactions: [Transaction],
+        calendar: Calendar = TransactionDate.calendar,
+        now: Date = TransactionDate.today()
+    ) -> Int {
         let transactions = transactions.filter { matches($0, filter: value.filter, calendar: calendar, now: now) }
         return aggregate(transactions, using: value.aggregation)
     }
@@ -28,15 +33,19 @@ nonisolated struct WidgetValueEvaluator {
             return false
         }
         
-        if let categoryId = filter.categoryId, transaction.categoryId != categoryId {
+        if !filter.categoryIds.isEmpty, transaction.categoryId.map(filter.categoryIds.contains) != true {
             return false
         }
         
-        if let subcategoryId = filter.subcategoryId, transaction.subcategoryId != subcategoryId {
+        if !filter.subcategoryIds.isEmpty, transaction.subcategoryId.map(filter.subcategoryIds.contains) != true {
             return false
         }
         
-        if let tag = filter.tag, !transaction.tags.contains(where: { $0.caseInsensitiveCompare(tag) == .orderedSame }) {
+        if !filter.tags.isEmpty,
+           !transaction.tags.contains(where: { tag in
+               filter.tags.contains { tag.caseInsensitiveCompare($0) == .orderedSame }
+           })
+        {
             return false
         }
         

@@ -11,7 +11,7 @@ nonisolated struct DashboardWidgetChartPoint: Identifiable, Hashable, Sendable {
 
 nonisolated enum DashboardWidgetResult: Hashable, Sendable {
     case numeric(Int)
-    case chart([DashboardWidgetChartPoint])
+    case chart([DashboardWidgetChartPoint], overallValue: Int? = nil)
 }
 
 nonisolated struct DashboardWidgetEvaluator {
@@ -27,7 +27,11 @@ nonisolated struct DashboardWidgetEvaluator {
             return .numeric(evaluateScalar(widget, transactions: transactions, calendar: calendar, now: now))
 
         case .chart:
-            return .chart(evaluateChart(widget, transactions: transactions, calendar: calendar, now: now))
+            let points = evaluateChart(widget, transactions: transactions, calendar: calendar, now: now)
+            let overallValue = widget.showOverallValue == true
+                ? evaluateScalar(widget, transactions: transactions, calendar: calendar, now: now)
+                : nil
+            return .chart(points, overallValue: overallValue)
         }
     }
 

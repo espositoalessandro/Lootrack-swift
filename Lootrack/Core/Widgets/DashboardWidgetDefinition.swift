@@ -50,26 +50,50 @@ nonisolated struct WidgetFilter: Codable, Hashable, Sendable {
     var transactionType: TransactionType?
     var minimumAmount: Decimal?
     var maximumAmount: Decimal?
-    var categoryId: UUID?
-    var subcategoryId: UUID?
-    var tag: String?
+    var categoryIds: Set<UUID>
+    var subcategoryIds: Set<UUID>
+    var tags: Set<String>
     
     init(
         timeRange: WidgetTimeRange = .allTime,
         transactionType: TransactionType? = nil,
         minimumAmount: Decimal? = nil,
         maximumAmount: Decimal? = nil,
-        categoryId: UUID? = nil,
-        subcategoryId: UUID? = nil,
-        tag: String? = nil
+        categoryIds: Set<UUID> = [],
+        subcategoryIds: Set<UUID> = [],
+        tags: Set<String> = []
     ) {
         self.timeRange = timeRange
         self.transactionType = transactionType
         self.minimumAmount = minimumAmount
         self.maximumAmount = maximumAmount
-        self.categoryId = categoryId
-        self.subcategoryId = subcategoryId
-        self.tag = tag
+        self.categoryIds = categoryIds
+        self.subcategoryIds = subcategoryIds
+        self.tags = tags
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case timeRange, transactionType, minimumAmount, maximumAmount, categoryIds, subcategoryIds, tags
+    }
+
+    private enum LegacyCodingKeys: String, CodingKey {
+        case categoryId, subcategoryId, tag
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let legacy = try decoder.container(keyedBy: LegacyCodingKeys.self)
+
+        timeRange = try container.decode(WidgetTimeRange.self, forKey: .timeRange)
+        transactionType = try container.decodeIfPresent(TransactionType.self, forKey: .transactionType)
+        minimumAmount = try container.decodeIfPresent(Decimal.self, forKey: .minimumAmount)
+        maximumAmount = try container.decodeIfPresent(Decimal.self, forKey: .maximumAmount)
+        categoryIds = try container.decodeIfPresent(Set<UUID>.self, forKey: .categoryIds)
+            ?? legacy.decodeIfPresent(UUID.self, forKey: .categoryId).map { [$0] } ?? []
+        subcategoryIds = try container.decodeIfPresent(Set<UUID>.self, forKey: .subcategoryIds)
+            ?? legacy.decodeIfPresent(UUID.self, forKey: .subcategoryId).map { [$0] } ?? []
+        tags = try container.decodeIfPresent(Set<String>.self, forKey: .tags)
+            ?? legacy.decodeIfPresent(String.self, forKey: .tag).map { [$0] } ?? []
     }
 }
 
@@ -101,6 +125,14 @@ nonisolated struct DashboardWidgetDefinition: Identifiable, Codable, Hashable, S
     var grouping: WidgetGrouping?
     var chartStyle: WidgetChartStyle?
     var chartZoom: Double?
+    var showOverallValue: Bool?
+    var showSignedOverallValue: Bool?
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, description, type, primaryValue, additionalValues, grouping, chartStyle, chartZoom
+        case showOverallValue = "showOverallTotal"
+        case showSignedOverallValue = "showSignedOverallTotal"
+    }
     
     var width: DashboardWidgetWidth {
         switch type {
@@ -120,7 +152,9 @@ nonisolated struct DashboardWidgetDefinition: Identifiable, Codable, Hashable, S
         additionalValues: [WidgetTerm] = [],
         grouping: WidgetGrouping? = nil,
         chartStyle: WidgetChartStyle? = nil,
-        chartZoom: Double? = nil
+        chartZoom: Double? = nil,
+        showOverallValue: Bool = false,
+        showSignedOverallValue: Bool = false
     ) {
         self.id = id
         self.title = title
@@ -131,6 +165,8 @@ nonisolated struct DashboardWidgetDefinition: Identifiable, Codable, Hashable, S
         self.grouping = grouping
         self.chartStyle = type == .chart ? chartStyle ?? .line : nil
         self.chartZoom = self.chartStyle.map { chartZoom ?? $0.defaultZoom }
+        self.showOverallValue = type == .chart ? showOverallValue : nil
+        self.showSignedOverallValue = type == .chart ? showSignedOverallValue : nil
     }
 }
 

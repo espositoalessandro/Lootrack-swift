@@ -29,12 +29,12 @@ enum BuiltInDashboardWidget: String, CaseIterable, Identifiable {
 }
 
 enum DashboardWidget: Identifiable {
-    case builtIn(BuiltInDashboardWidget)
+    case builtIn(BuiltInDashboardWidget, dateRange: ClosedRange<Date>? = nil)
     case custom(DashboardWidgetDefinition)
 
     var id: String {
         switch self {
-        case .builtIn(let widget): widget.id
+        case .builtIn(let widget, _): widget.id
         case .custom(let widget): widget.id.uuidString
         }
     }
@@ -51,6 +51,20 @@ enum DashboardWidget: Identifiable {
 final class DashboardWidgetRecord {
     @Attribute(.unique) var id: String
     private var customDefinition: Data?
+    private var builtInRangeStart: Date?
+    private var builtInRangeEnd: Date?
+
+    var builtInDateRange: ClosedRange<Date>? {
+        get {
+            guard let start = builtInRangeStart, let end = builtInRangeEnd, start <= end else { return nil }
+            return start ... end
+        }
+        set {
+            let calendar = TransactionDate.calendar
+            builtInRangeStart = newValue.map { calendar.startOfDay(for: $0.lowerBound) }
+            builtInRangeEnd = newValue.map { calendar.startOfDay(for: $0.upperBound) }
+        }
+    }
 
     init(_ builtIn: BuiltInDashboardWidget) {
         id = builtIn.id
@@ -70,7 +84,7 @@ final class DashboardWidgetRecord {
 
     var widget: DashboardWidget? {
         if let builtIn = BuiltInDashboardWidget.allCases.first(where: { $0.id == id }) {
-            return .builtIn(builtIn)
+            return .builtIn(builtIn, dateRange: builtInDateRange)
         }
 
         guard let customDefinition,

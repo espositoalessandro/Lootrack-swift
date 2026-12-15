@@ -1,5 +1,7 @@
+import CoreTransferable
 import SwiftData
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct Dashboard: View {
     @Environment(SyncCoordinator.self) private var syncCoordinator
@@ -19,6 +21,7 @@ struct Dashboard: View {
     @State private var widgetEditor: WidgetEditorDestination?
     @State private var widgetToDelete: DashboardWidgetDefinition?
     @State private var showDeleteConfirmation = false
+    @State private var dateRangeWidget: BuiltInDashboardWidget?
 
     var body: some View {
         let library = records.compactMap(\.widget)
@@ -47,7 +50,14 @@ struct Dashboard: View {
                         ForEach(widgets) { widget in
                             card(for: widget, activity: activity)
                                 .contextMenu {
-                                    if case .custom(let definition) = widget {
+                                    switch widget {
+                                    case .builtIn(let builtIn, _):
+                                        Button {
+                                            dateRangeWidget = builtIn
+                                        } label: {
+                                            Label("Custom Data Range", systemImage: "calendar")
+                                        }
+                                    case .custom(let definition):
                                         Button {
                                             widgetEditor = .edit(definition)
                                         } label: {
@@ -70,11 +80,13 @@ struct Dashboard: View {
                                         }
                                     }
                                 }
+                                .draggable(DashboardWidgetDrag(widgetID: widget.id))
+                                .dropDestination(for: DashboardWidgetDrag.self) { items, _ in
+                                    if let source = items.first {
+                                        moveWidget(source.widgetID, to: widget.id)
+                                    }
+                                }
                         }
-                        .reorderable()
-                    }
-                    .reorderContainer(for: DashboardWidget.self) { difference in
-                        apply(difference)
                     }
                 }
             }
@@ -129,6 +141,12 @@ struct Dashboard: View {
                 WidgetCreationPage(type: type, currency: currency)
             case .edit(let definition):
                 WidgetCreationPage(widget: definition, currency: currency)
+            }
+        }
+        .sheet(item: $dateRangeWidget) { widget in
+            let dateRange = records.first { $0.id == widget.id }?.builtInDateRange
+            BuiltInWidgetDateRangeSheet(dateRange: dateRange ?? defaultDateRange) { range in
+                try updateDateRange(range, for: widget)
             }
         }
         .confirmationDialog("Delete Widget?",
@@ -192,13 +210,37 @@ struct Dashboard: View {
     @ViewBuilder
     private func card(for widget: DashboardWidget, activity: DashboardActivity) -> some View {
         switch widget {
-        case .builtIn(let builtIn):
-            BuiltInDashboardWidgetCard(widget: builtIn, activity: activity)
+        case .builtIn(let builtIn, let dateRange):
+            let rangedActivity = dateRange.map {
+                DashboardActivity(transactions: transactions, categories: categories, currency: activity.currency,
+                                  now: today, dateRange: $0)
+            } ?? activity
+            BuiltInDashboardWidgetCard(widget: builtIn, activity: rangedActivity)
         case .custom(let definition):
             let evaluator = DashboardWidgetEvaluator(currency: activity.currency)
             DashboardWidgetCard(widget: definition,
                                 result: evaluator.evaluate(definition, transactions: transactions, now: today),
                                 currency: activity.currency)
+        }
+    }
+
+    private var defaultDateRange: ClosedRange<Date> {
+        let dates = transactions.map(\.occurredOn)
+        return min(dates.min() ?? today, today) ... max(dates.max() ?? today, today)
+    }
+
+    private func updateDateRange(_ range: ClosedRange<Date>?, for widget: BuiltInDashboardWidget) throws {
+        guard let record = records.first(where: { $0.id == widget.id }) else {
+            throw DashboardWidgetLibraryError.invalidWidget
+        }
+
+        do {
+            try modelContext.transaction {
+                record.builtInDateRange = range
+            }
+        } catch {
+            modelContext.rollback()
+            throw error
         }
     }
 
@@ -243,20 +285,15 @@ struct Dashboard: View {
         }
     }
 
-    private func apply(_ difference: ReorderDifference<DashboardWidget.ID, ReorderableSingleCollectionIdentifier>) {
-        let sourceIDs = Set(difference.sources)
-        let moved = difference.sources.compactMap { id in placements.first { $0.widgetID == id } }
-        guard !moved.isEmpty else { return }
+    private func moveWidget(_ sourceID: String, to targetID: String) {
+        guard let source = placements.firstIndex(where: { $0.widgetID == sourceID }),
+              let target = placements.firstIndex(where: { $0.widgetID == targetID }),
+              source != target
+        else { return }
 
-        var reordered = placements.filter { !sourceIDs.contains($0.widgetID) }
-        switch difference.destination.position {
-        case .before(let destinationID):
-            let index = reordered.firstIndex { $0.widgetID == destinationID } ?? reordered.endIndex
-            reordered.insert(contentsOf: moved, at: index)
-        case .end:
-            reordered.append(contentsOf: moved)
-        }
-
+        var reordered = placements
+        let moved = reordered.remove(at: source)
+        reordered.insert(moved, at: target)
         for (position, placement) in reordered.enumerated() where placement.position != position {
             placement.position = position
         }
@@ -270,6 +307,15 @@ struct Dashboard: View {
             modelContext.rollback()
             showSaveError = true
         }
+    }
+}
+
+private nonisolated struct DashboardWidgetDrag: Codable, Transferable {
+    let widgetID: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: .json)
+            .visibility(.ownProcess)
     }
 }
 

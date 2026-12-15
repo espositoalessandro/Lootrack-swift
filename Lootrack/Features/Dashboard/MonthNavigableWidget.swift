@@ -13,12 +13,14 @@ struct MonthNavigableWidget<Header: View, Content: View>: View {
     let calendar: Calendar
     let availableMonths: ClosedRange<Date>
     let defaultMonth: Date
+    let dateRange: ClosedRange<Date>?
     @ViewBuilder let header: () -> Header
     @ViewBuilder let content: (Date) -> Content
 
     init(calendar: Calendar,
          availableMonths: ClosedRange<Date>,
          defaultMonth: Date,
+         dateRange: ClosedRange<Date>? = nil,
          @ViewBuilder header: @escaping () -> Header,
          @ViewBuilder content: @escaping (Date) -> Content) {
         self.calendar = calendar
@@ -26,6 +28,7 @@ struct MonthNavigableWidget<Header: View, Content: View>: View {
         let lastMonth = calendar.dateInterval(of: .month, for: availableMonths.upperBound)?.start ?? availableMonths.upperBound
         self.availableMonths = firstMonth ... lastMonth
         self.defaultMonth = calendar.dateInterval(of: .month, for: defaultMonth)?.start ?? defaultMonth
+        self.dateRange = dateRange
         self.header = header
         self.content = content
     }
@@ -36,10 +39,16 @@ struct MonthNavigableWidget<Header: View, Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                header()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                monthButton
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 12) {
+                    header()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    monthButton
+                }
+
+                if let dateRange {
+                    WidgetDateRangeCaption(range: dateRange)
+                }
             }
             monthPages
         }
@@ -79,15 +88,21 @@ struct MonthNavigableWidget<Header: View, Content: View>: View {
         return Button {
             isPickerPresented = true
         } label: {
-            Text(month, format: format)
-                .font(.footnote.weight(.semibold))
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(.quaternary, in: Capsule())
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
+            HStack(spacing: 8) {
+                if dateRange != nil {
+                    WidgetDateRangeIcon()
+                }
+
+                Text(month, format: format)
+                    .font(.footnote.weight(.semibold))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(.quaternary, in: Capsule())
+            }
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(isSettling)
@@ -162,6 +177,32 @@ struct MonthNavigableWidget<Header: View, Content: View>: View {
             pagePosition = 0
             isSettling = false
         }
+    }
+}
+
+struct WidgetDateRangeIcon: View {
+    var body: some View {
+        Image(systemName: "calendar")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
+    }
+}
+
+struct WidgetDateRangeCaption: View {
+    @Environment(\.locale) private var locale
+
+    let range: ClosedRange<Date>
+
+    var body: some View {
+        let format = dateFormat(.dateTime.day().month(.abbreviated).year(), calendar: TransactionDate.calendar, locale: locale)
+        let from = range.lowerBound.formatted(format)
+        let to = range.upperBound.formatted(format)
+
+        Text(verbatim: "\(from) – \(to)")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

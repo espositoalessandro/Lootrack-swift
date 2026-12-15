@@ -120,6 +120,10 @@ struct WidgetCreationPage: View {
                                 .tag(grouping)
                         }
                     }
+
+                    Toggle("Show Overall Value", isOn: $draft.showOverallValue)
+                    Toggle("Show Sign and Color", isOn: $draft.showSignedOverallValue)
+                        .disabled(!draft.showOverallValue)
                 }
             }
 
@@ -236,13 +240,15 @@ struct WidgetCreationPage: View {
             primaryValue: WidgetValue(),
             grouping: type == .chart ? draft.grouping : nil,
             chartStyle: type == .chart ? draft.chartStyle : nil,
-            chartZoom: type == .chart ? draft.chartZoom : nil
+            chartZoom: type == .chart ? draft.chartZoom : nil,
+            showOverallValue: draft.showOverallValue,
+            showSignedOverallValue: draft.showSignedOverallValue
         )
         definition.title = title.isEmpty ? String(localized: "Untitled Widget") : title
 
         let result: DashboardWidgetResult
         if draft.values.isEmpty {
-            result = type == .numeric ? .numeric(0) : .chart([])
+            result = type == .numeric ? .numeric(0) : .chart([], overallValue: draft.showOverallValue ? 0 : nil)
         } else {
             result = DashboardWidgetEvaluator(currency: currency)
                 .evaluate(definition, transactions: transactions)

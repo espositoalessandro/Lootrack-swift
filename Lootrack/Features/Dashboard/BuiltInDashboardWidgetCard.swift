@@ -27,6 +27,9 @@ struct BuiltInDashboardWidgetCard: View {
         .onChange(of: activity.currency) { _, _ in
             selectedBalanceMonth = nil
         }
+        .onChange(of: activity.dateRange) { _, _ in
+            selectedBalanceMonth = nil
+        }
     }
 
     private var heading: some View {
@@ -45,6 +48,7 @@ struct BuiltInDashboardWidgetCard: View {
             calendar: TransactionDate.calendar,
             availableMonths: activity.firstMonth ... activity.lastMonth,
             defaultMonth: activity.currentMonth,
+            dateRange: activity.dateRange,
             header: { heading },
             content: content
         )
@@ -52,7 +56,18 @@ struct BuiltInDashboardWidgetCard: View {
 
     private func staticCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            heading
+            VStack(alignment: .leading, spacing: 4) {
+                if let dateRange = activity.dateRange {
+                    HStack(spacing: 12) {
+                        heading
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        WidgetDateRangeIcon()
+                    }
+                    WidgetDateRangeCaption(range: dateRange)
+                } else {
+                    heading
+                }
+            }
             content()
         }
         .padding(16)
@@ -102,7 +117,9 @@ struct BuiltInDashboardWidgetCard: View {
     private var balanceTrend: some View {
         VStack(alignment: .leading, spacing: 10) {
             if activity.loggedMonthCount == 0 {
-                emptyMessage("Add transactions to see your balance trend.")
+                emptyMessage(activity.dateRange == nil
+                             ? "Add transactions to see your balance trend."
+                             : "No transactions in this date range.")
             } else {
                 Text("Balance across months")
                     .font(.subheadline)
@@ -135,7 +152,7 @@ struct BuiltInDashboardWidgetCard: View {
                 x: .value("Month", month, unit: .month, calendar: calendar),
                 y: .value("Net", activity.currency.majorUnits(for: net))
             )
-            .foregroundStyle(netColor(net))
+            .foregroundStyle(DashboardNetAmount.color(for: net))
             .cornerRadius(3)
             .accessibilityLabel(Text(month, format: monthFormat))
             .accessibilityValue(Text(formattedNet(net)))
@@ -174,6 +191,7 @@ struct BuiltInDashboardWidgetCard: View {
         .environment(\.timeZone, calendar.timeZone)
         .frame(height: 146)
         .accessibilityLabel(Text("Monthly Net"))
+        .id(activity.dateRange)
     }
 
     @ViewBuilder
@@ -198,7 +216,7 @@ struct BuiltInDashboardWidgetCard: View {
                     Text(formattedNet(net))
                         .font(.caption.weight(.semibold))
                         .monospacedDigit()
-                        .foregroundStyle(net == 0 ? Color.white : netColor(net))
+                        .foregroundStyle(net == 0 ? Color.white : DashboardNetAmount.color(for: net))
                         .lineLimit(1)
                         .minimumScaleFactor(0.65)
                         .padding(.horizontal, 8)
@@ -212,14 +230,16 @@ struct BuiltInDashboardWidgetCard: View {
     private var monthlyAverages: some View {
         Group {
             if activity.loggedMonthCount == 0 {
-                emptyMessage("Add transactions to see monthly averages.")
+                emptyMessage(activity.dateRange == nil
+                             ? "Add transactions to see monthly averages."
+                             : "No transactions in this date range.")
             } else {
                 monthCountLabel
                 metric("Income", amount: activity.averageIncome)
                 metric("Expenses", amount: activity.averageExpenses)
                 Divider()
                 LabeledContent("Net") {
-                    netAmount(activity.averageNet)
+                    DashboardNetAmount(amount: activity.averageNet, currency: activity.currency)
                 }
                 .fontWeight(.semibold)
             }
@@ -233,28 +253,11 @@ struct BuiltInDashboardWidgetCard: View {
     }
 
     private func headlineNet(_ amount: Int) -> some View {
-        netAmount(amount)
-            .font(.largeTitle.weight(.bold))
-            .minimumScaleFactor(0.65)
-            .lineLimit(1)
-    }
-
-    private func netAmount(_ amount: Int) -> some View {
-        Text(formattedNet(amount))
-            .monospacedDigit()
-            .foregroundStyle(netColor(amount))
+        DashboardNetAmount(amount: amount, currency: activity.currency).headline
     }
 
     private func formattedNet(_ amount: Int) -> String {
-        activity.currency.formattedAmount(amount, locale: settings.resolvedLocale, showPositiveSign: true)
-    }
-
-    private func netColor(_ amount: Int) -> Color {
-        switch amount.signum() {
-        case 1: .green
-        case -1: .red
-        default: .primary
-        }
+        activity.currency.formattedAmount(amount, locale: settings.resolvedLocale, sign: .always(showZero: false))
     }
 
     private func metric(_ title: LocalizedStringKey, amount: Int) -> some View {
@@ -332,6 +335,39 @@ struct BuiltInDashboardWidgetCard: View {
         }
         .font(.subheadline)
         .monospacedDigit()
+    }
+}
+
+struct DashboardNetAmount: View {
+    @Environment(AppSettings.self) private var settings
+
+    let amount: Int
+    let currency: Currency
+    var showsSignAndColor = true
+
+    var body: some View {
+        Text(currency.formattedAmount(
+            amount,
+            locale: settings.resolvedLocale,
+            sign: showsSignAndColor ? .always(showZero: false) : .never
+        ))
+        .monospacedDigit()
+        .foregroundStyle(showsSignAndColor ? Self.color(for: amount) : Color.primary)
+    }
+
+    var headline: some View {
+        self
+            .font(.largeTitle.weight(.bold))
+            .minimumScaleFactor(0.65)
+            .lineLimit(1)
+    }
+
+    static func color(for amount: Int) -> Color {
+        switch amount.signum() {
+        case 1: .green
+        case -1: .red
+        default: .primary
+        }
     }
 }
 

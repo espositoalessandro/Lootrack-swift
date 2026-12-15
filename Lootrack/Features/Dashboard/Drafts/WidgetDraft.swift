@@ -27,9 +27,9 @@ struct WidgetValueDraft: Identifiable, Equatable {
     var startDate = Date.now
     var endDate = Date.now
     var transactionType: TransactionType?
-    var categoryId: UUID?
-    var subcategoryId: UUID?
-    var tag = ""
+    var categoryIds: Set<UUID> = []
+    var subcategoryIds: Set<UUID> = []
+    var tags: Set<String> = []
     var minimumAmount = ""
     var maximumAmount = ""
 
@@ -44,9 +44,9 @@ struct WidgetValueDraft: Identifiable, Equatable {
 
         let filter = value.filter
         transactionType = filter.transactionType
-        categoryId = filter.categoryId
-        subcategoryId = filter.subcategoryId
-        tag = filter.tag ?? ""
+        categoryIds = filter.categoryIds
+        subcategoryIds = filter.subcategoryIds
+        tags = filter.tags
 
         originalMinimumAmount = filter.minimumAmount
         originalMaximumAmount = filter.maximumAmount
@@ -73,8 +73,8 @@ struct WidgetValueDraft: Identifiable, Equatable {
     func title(categories: [Category]) -> String {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if !name.isEmpty { return name }
-        if let categoryId {
-            return categories.first { $0.id == categoryId }?.name ?? String(localized: "Unavailable Category")
+        if !categoryIds.isEmpty {
+            return categoryNames(in: categories).joined(separator: ", ")
         }
         return transactionType?.rawValue.capitalized ?? String(localized: "All Transactions")
     }
@@ -82,16 +82,25 @@ struct WidgetValueDraft: Identifiable, Equatable {
     func summary(categories: [Category], subcategories: [Subcategory]) -> String {
         var parts = [aggregation.rawValue.capitalized, timeRange.title]
         if let transactionType { parts.append(transactionType.rawValue.capitalized) }
-        if let categoryId {
-            parts.append(categories.first { $0.id == categoryId }?.name ?? String(localized: "Unavailable Category"))
+        if !categoryIds.isEmpty {
+            parts.append(categoryNames(in: categories).joined(separator: ", "))
         }
-        if let subcategoryId {
-            parts.append(subcategories.first { $0.id == subcategoryId }?.name ?? String(localized: "Unavailable Subcategory"))
+        if !subcategoryIds.isEmpty {
+            let names = subcategoryIds.map { id in
+                subcategories.first { $0.id == id }?.name ?? String(localized: "Unavailable Subcategory")
+            }
+            parts.append(names.sorted().joined(separator: ", "))
         }
-        if !tag.isEmpty { parts.append("#\(tag)") }
+        if !tags.isEmpty { parts.append(tags.sorted().map { "#\($0)" }.joined(separator: ", ")) }
         if !minimumAmount.isEmpty { parts.append("Min: \(minimumAmount)") }
         if !maximumAmount.isEmpty { parts.append("Max: \(maximumAmount)") }
         return parts.joined(separator: " · ")
+    }
+
+    private func categoryNames(in categories: [Category]) -> [String] {
+        categoryIds.map { id in
+            categories.first { $0.id == id }?.name ?? String(localized: "Unavailable Category")
+        }.sorted()
     }
 
     func isValid(currency: Currency) -> Bool {
@@ -135,9 +144,9 @@ struct WidgetValueDraft: Identifiable, Equatable {
                                  transactionType: transactionType,
                                  minimumAmount: minimum,
                                  maximumAmount: maximum,
-                                 categoryId: categoryId,
-                                 subcategoryId: subcategoryId,
-                                 tag: tag.isEmpty ? nil : tag),
+                                 categoryIds: categoryIds,
+                                 subcategoryIds: subcategoryIds,
+                                 tags: tags),
             aggregation: aggregation
         )
     }
@@ -161,6 +170,8 @@ struct WidgetDraft: Equatable {
     var description = ""
     var grouping: WidgetGrouping = .month
     var chartStyle: WidgetChartStyle = .line
+    var showOverallValue = false
+    var showSignedOverallValue = false
     private var selectedChartZoom: Double?
     var chartZoom: Double {
         get { selectedChartZoom ?? chartStyle.defaultZoom }
@@ -181,6 +192,8 @@ struct WidgetDraft: Equatable {
         description = widget.description ?? ""
         grouping = widget.grouping ?? .month
         chartStyle = widget.chartStyle ?? .line
+        showOverallValue = widget.showOverallValue ?? false
+        showSignedOverallValue = widget.showSignedOverallValue ?? false
         selectedChartZoom = widget.chartZoom.map { min(1, max(0, $0)) }
         values = [WidgetValueDraft(value: widget.primaryValue)]
             + widget.additionalValues.map { WidgetValueDraft(value: $0.value) }
@@ -231,6 +244,8 @@ struct WidgetDraft: Equatable {
                                          additionalValues: additionalValues,
                                          grouping: type == .chart ? grouping : nil,
                                          chartStyle: type == .chart ? chartStyle : nil,
-                                         chartZoom: type == .chart ? chartZoom : nil)
+                                         chartZoom: type == .chart ? chartZoom : nil,
+                                         showOverallValue: showOverallValue,
+                                         showSignedOverallValue: showSignedOverallValue)
     }
 }
