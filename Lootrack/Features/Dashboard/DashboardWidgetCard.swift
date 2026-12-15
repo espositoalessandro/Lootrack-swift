@@ -63,7 +63,11 @@ struct DashboardWidgetCard: View {
             let calendar = TransactionDate.calendar
             // The evaluator already omits empty periods. Plot their positions
             // rather than elapsed time so gaps do not take up chart space.
-            let visiblePeriodCount = min(4, points.count)
+            let visiblePeriodCount = min(10, points.count)
+            let labelStride = visiblePeriodCount > 5 ? 2 : 1
+            let labeledPositions = points.indices.filter {
+                (points.count - 1 - $0).isMultiple(of: labelStride)
+            }.map { Double($0) }
             let domainStart = -0.5
             let domainEnd = Double(points.count) - 0.5
             let visibleStart = Double(points.count - visiblePeriodCount) - 0.5
@@ -109,12 +113,15 @@ struct DashboardWidgetCard: View {
             .chartXVisibleDomain(length: Double(visiblePeriodCount))
             .chartScrollPosition(initialX: visibleStart)
             .chartXAxis {
-                AxisMarks(values: points.indices.map { Double($0) }) { value in
+                AxisMarks(values: labeledPositions) { value in
                     if let position = value.as(Double.self),
                        let index = Int(exactly: position),
                        points.indices.contains(index)
                     {
-                        AxisValueLabel(centered: false) {
+                        AxisValueLabel(centered: false,
+                                       anchor: .top,
+                                       offsetsMarks: false)
+                        {
                             Text(points[index].date, format: axisDateFormat)
                         }
                     }
