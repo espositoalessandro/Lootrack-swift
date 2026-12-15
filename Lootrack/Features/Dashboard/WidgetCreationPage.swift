@@ -79,6 +79,9 @@ struct WidgetCreationPage: View {
             Section("General") {
                 TextField("Title", text: $draft.title)
 
+                TextField("Description (Optional)", text: $draft.description, axis: .vertical)
+                    .lineLimit(2 ... 5)
+
                 if type == .chart {
                     Picker("Group By", selection: $draft.grouping) {
                         ForEach(WidgetGrouping.allCases, id: \.self) { grouping in
@@ -198,6 +201,7 @@ struct WidgetCreationPage: View {
         let title = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
         var definition = draft.definition(type: type, currency: currency) ?? DashboardWidgetDefinition(
             title: title,
+            description: draft.trimmedDescription,
             type: type,
             primaryValue: WidgetValue(),
             grouping: type == .chart ? draft.grouping : nil

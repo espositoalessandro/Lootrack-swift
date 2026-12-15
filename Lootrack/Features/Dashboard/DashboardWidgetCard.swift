@@ -11,10 +11,19 @@ struct DashboardWidgetCard: View {
     
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(widget.title)
-                .font(.subheadline)
-                .fontWeight(.medium)
-                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(widget.title)
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+
+                if let description = widget.description, !description.isEmpty {
+                    Text(description)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             
             widgetContent
         }
@@ -27,7 +36,7 @@ struct DashboardWidgetCard: View {
     private var widgetContent: some View {
         switch result {
         case .numeric(let amount):
-            Spacer(minLength: 8)
+            Spacer(minLength: 0)
             
             Text(settings.formattedAmount(amount, currency: currency))
                 .font(.title2)

@@ -87,6 +87,7 @@ nonisolated struct DashboardWidgetDefinition: Identifiable, Codable, Hashable, S
     let id: UUID
     
     var title: String
+    var description: String?
     var type: DashboardWidgetType
     var primaryValue: WidgetValue
     var additionalValues: [WidgetTerm]
@@ -104,6 +105,7 @@ nonisolated struct DashboardWidgetDefinition: Identifiable, Codable, Hashable, S
     init(
         id: UUID = UUID(),
         title: String,
+        description: String? = nil,
         type: DashboardWidgetType,
         primaryValue: WidgetValue,
         additionalValues: [WidgetTerm] = [],
@@ -111,6 +113,7 @@ nonisolated struct DashboardWidgetDefinition: Identifiable, Codable, Hashable, S
     ) {
         self.id = id
         self.title = title
+        self.description = description
         self.type = type
         self.primaryValue = primaryValue
         self.additionalValues = additionalValues

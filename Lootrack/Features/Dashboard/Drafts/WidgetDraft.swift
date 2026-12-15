@@ -158,6 +158,7 @@ struct WidgetValueDraft: Identifiable, Equatable {
 struct WidgetDraft: Equatable {
     private let id: UUID
     var title = ""
+    var description = ""
     var grouping: WidgetGrouping = .month
     var values: [WidgetValueDraft] = []
 
@@ -171,6 +172,7 @@ struct WidgetDraft: Equatable {
     init(widget: DashboardWidgetDefinition) {
         id = widget.id
         title = widget.title
+        description = widget.description ?? ""
         grouping = widget.grouping ?? .month
         values = [WidgetValueDraft(value: widget.primaryValue)]
             + widget.additionalValues.map { WidgetValueDraft(value: $0.value) }
@@ -195,6 +197,11 @@ struct WidgetDraft: Equatable {
         }
     }
 
+    var trimmedDescription: String? {
+        let description = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        return description.isEmpty ? nil : description
+    }
+
     func definition(type: DashboardWidgetType, currency: Currency) -> DashboardWidgetDefinition? {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let definitions = values.compactMap { $0.definition(currency: currency) }
@@ -210,6 +217,7 @@ struct WidgetDraft: Equatable {
 
         return DashboardWidgetDefinition(id: id,
                                          title: title,
+                                         description: trimmedDescription,
                                          type: type,
                                          primaryValue: primaryValue,
                                          additionalValues: additionalValues,
