@@ -53,7 +53,18 @@ final class SyncEngine {
             throw SyncRunConflictError(plan.conflicts)
         }
 
-        let pushResult = try await provider.push(SyncPushRequest(mutations: plan.mutationsToPush))
+        let pushResult: SyncPushResult
+        do {
+            pushResult = try await provider.push(SyncPushRequest(mutations: plan.mutationsToPush))
+        } catch SyncProviderError.remoteChanged {
+            let latestRemote = try await provider.pull()
+            let latestLocal = try localStore.getSnapshot()
+            let conflicts = reconciler.reconcile(local: latestLocal, remote: latestRemote).conflicts
+            if !conflicts.isEmpty {
+                throw SyncRunConflictError(conflicts)
+            }
+            throw SyncProviderError.remoteChanged
+        }
 
         let pushedMutationIds = plan.mutationsToPush.map(\.id)
 

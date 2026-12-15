@@ -192,7 +192,7 @@ struct PendingEntityChanges:
     init(mutations: [Mutation]) {
         precondition(!mutations.isEmpty)
 
-        self.mutations = mutations
+        self.mutations = mutations.sorted { ($0.expectedRevision ?? 0) < ($1.expectedRevision ?? 0) }
     }
 
     var id: SyncEntityKey {

@@ -20,23 +20,29 @@ final class GoogleSheetsClient {
                                                    "lastMutationId"]
 
     private static let maxNumericAmount = 999_999_999_999_999
+    private static let writeGuardTitle = "_LootrackWriteGuard"
+    private static let writeGuardKey = "writeGuardSheetId"
 
     private enum SheetSchema: String {
         case legacy = "4"
-        case current = "5"
+        case multiCurrency = "5"
+        case current = "6"
 
         var transactionHeaders: [String] {
             var headers = GoogleSheetsClient.legacyTransactionHeaders
-            if self == .current {
+            if self != .legacy {
                 headers[2] = "amount"
                 headers.append("currencyCode")
             }
             return headers
         }
+    }
 
-        var lastTransactionColumn: String {
-            self == .current ? "N" : "M"
-        }
+    private struct WorkbookVersion {
+        let schema: SheetSchema?
+        let schemaRow: Int
+        let guardSheetId: Int?
+        let guardRow: Int
     }
 
     private static let categoryHeaders = ["id",
@@ -74,15 +80,15 @@ final class GoogleSheetsClient {
     }
 
     private func readSheet(accessToken: String,
-                           spreadsheetId: String) async throws -> (RemoteSyncSnapshot, SheetSchema)
+                           spreadsheetId: String) async throws -> (RemoteSyncSnapshot, WorkbookVersion)
     {
         // A legacy Transactions tab can end at column M. Read the tab and trim to its schema's columns.
         let values = try await readValues(ranges: ["'Transactions'", "Categories!A1:I", "Subcategories!A1:H", "_Meta!A1:B"],
                                           accessToken: accessToken,
                                           spreadsheetId: spreadsheetId)
-        let metadata = try readOwnedMetadata(values[3])
-        guard let schema = metadata["schemaVersion"].flatMap(SheetSchema.init(rawValue:)) else {
-            throw GoogleSheetsClientError.invalidData("Unsupported Lootrack spreadsheet schema: \(metadata["schemaVersion"] ?? "unknown")")
+        let version = try readWorkbookVersion(values[3])
+        guard let schema = version.schema else {
+            throw GoogleSheetsClientError.invalidData("Unsupported Lootrack spreadsheet schema")
         }
 
         let transactionHeaders = schema.transactionHeaders
@@ -132,187 +138,71 @@ final class GoogleSheetsClient {
 
         try validateUniqueRecords(records)
 
-        return (RemoteSyncSnapshot(records: records), schema)
+        return (RemoteSyncSnapshot(records: records), version)
     }
 
     // MARK: - Push
 
-    func push(_ pushRequest:
-        SyncPushRequest,
-        accessToken: String,
-        spreadsheetId: String) async throws -> SyncPushResult
-    {
-        guard !pushRequest
-            .mutations
-            .isEmpty
-        else {
+    func push(_ request: SyncPushRequest, accessToken: String, spreadsheetId: String) async throws -> SyncPushResult {
+        guard !request.mutations.isEmpty else {
             return SyncPushResult(records: [])
         }
 
-        /*
-         * Re-read immediately before writing.
-         * The snapshot used by SyncReconciler
-         * may already be stale.
-         */
-        let (snapshot, schema) = try await readSheet(accessToken: accessToken, spreadsheetId: spreadsheetId)
+        // Retry only when Sheets rejected the whole batch. A lost response leaves
+        // the queue intact so the next pull can recognize a committed mutation.
+        var retries = 2
+        while true {
+            try Task.checkCancellation()
+            do {
+                return try await pushOnce(request, accessToken: accessToken, spreadsheetId: spreadsheetId)
+            } catch GoogleSheetsClientError.workbookChanged where retries > 0 {
+                retries -= 1
+            }
+        }
+    }
 
-        var recordsByKey =
-            Dictionary(uniqueKeysWithValues:
-                snapshot.records.map {
-                    record in
-                    (record.id,
-                     record)
-                })
+    private func pushOnce(_ request: SyncPushRequest, accessToken: String, spreadsheetId: String) async throws -> SyncPushResult {
+        let (snapshot, version) = try await readSheet(accessToken: accessToken, spreadsheetId: spreadsheetId)
+        var records = Dictionary(uniqueKeysWithValues: snapshot.records.map { ($0.id, $0) })
+        var affectedRecords: [SyncEntityKey: RemoteSyncRecord] = [:]
+        var changedTypes: Set<SyncEntityType> = []
 
-        var affectedRecordsByKey:
-            [SyncEntityKey:
-                RemoteSyncRecord] = [:]
-
-        /*
-         * Mutations are processed in order.
-         * A later mutation may depend on the
-         * remote version produced by the
-         * previous one.
-         */
-        for mutation
-            in pushRequest.mutations
+        // If another run already committed the end of a chain, skip the entire
+        // acknowledged prefix and apply only the remaining operations.
+        var lastAppliedIndex: [SyncEntityKey: Int] = [:]
+        for (index, mutation) in request.mutations.enumerated()
+            where records[mutation.payload.key]?.mutationId == mutation.id
         {
-            let key =
-                mutation.payload.key
+            lastAppliedIndex[mutation.payload.key] = index
+        }
 
-            let currentRecord =
-                recordsByKey[key]
-
-            /*
-             * Idempotency: a previous request
-             * may have reached Google Sheets
-             * even if Lootrack never received
-             * its response.
-             */
-            if currentRecord?
-                .mutationId
-                == mutation.id
-            {
-                if let currentRecord {
-                    affectedRecordsByKey[key] = currentRecord
-                }
-
+        for (index, mutation) in request.mutations.enumerated() {
+            let key = mutation.payload.key
+            let current = records[key]
+            if index <= lastAppliedIndex[key, default: -1] {
+                affectedRecords[key] = current
                 continue
             }
-
-            guard matchesExpectedRemote(currentRecord,
-                                        mutation:
-                                        mutation)
-            else {
-                throw
-                    GoogleSheetsClientError
-                    .writeConflict(key)
+            guard matchesExpectedRemote(current, mutation: mutation) else {
+                throw GoogleSheetsClientError.writeConflict(key)
             }
 
-            let nextRecord =
-                try recordFromMutation(mutation)
-
-            recordsByKey[key] =
-                nextRecord
-
-            affectedRecordsByKey[key] = nextRecord
+            let next = try recordFromMutation(mutation)
+            records[key] = next
+            affectedRecords[key] = next
+            changedTypes.insert(next.entityType)
         }
 
-        let transactionRecords =
-            recordsByKey
-                .values
-                .filter {
-                    $0.entityType
-                        == .transaction
-                }
-                .sorted {
-                    $0.entityId.uuidString
-                        < $1.entityId
-                        .uuidString
-                }
-
-        let categoryRecords =
-            recordsByKey
-                .values
-                .filter {
-                    $0.entityType
-                        == .category
-                }
-                .sorted {
-                    $0.entityId.uuidString
-                        < $1.entityId
-                        .uuidString
-                }
-
-        let subcategoryRecords =
-            recordsByKey
-                .values
-                .filter {
-                    $0.entityType
-                        == .subcategory
-                }
-                .sorted {
-                    $0.entityId.uuidString
-                        < $1.entityId
-                        .uuidString
-                }
-
-        let transactionValues =
-            try buildTransactionSheetValues(transactionRecords, schema: schema)
-
-        let categoryValues =
-            try buildCategorySheetValues(Array(categoryRecords))
-
-        let subcategoryValues =
-            try buildSubcategorySheetValues(Array(subcategoryRecords))
-
-        guard let url = URL(string:
-            "\(Self.baseURL)/\(spreadsheetId)/values:batchUpdate")
-        else {
-            throw
-                GoogleSheetsClientError
-                .invalidURL
+        if !changedTypes.isEmpty {
+            // The column layout of v4 needs upgrading even if this push only changed a category.
+            if version.schema == .legacy {
+                changedTypes.insert(.transaction)
+            }
+            try await writeWorkbook(records: Array(records.values), types: changedTypes,
+                                    replacing: false, version: version,
+                                    accessToken: accessToken, spreadsheetId: spreadsheetId)
         }
-
-        let body =
-            BatchUpdateRequest(valueInputOption:
-                "RAW",
-                includeValuesInResponse:
-                false,
-                data: [WriteValueRange(range:
-                    "Transactions!A1:\(schema.lastTransactionColumn)\(transactionValues.count)",
-                    majorDimension:
-                    "ROWS",
-                    values:
-                    transactionValues),
-                WriteValueRange(range:
-                    "Categories!A1:I\(categoryValues.count)",
-                    majorDimension:
-                    "ROWS",
-                    values:
-                    categoryValues),
-                WriteValueRange(range:
-                    "Subcategories!A1:H\(subcategoryValues.count)",
-                    majorDimension:
-                    "ROWS",
-                    values:
-                    subcategoryValues)])
-
-        let encodedBody =
-            try JSONEncoder()
-                .encode(body)
-
-        let _: BatchUpdateResponse =
-            try await request(url: url,
-                              accessToken:
-                              accessToken,
-                              method: "POST",
-                              body:
-                              encodedBody)
-
-        return SyncPushResult(records:
-            Array(affectedRecordsByKey
-                .values))
+        return SyncPushResult(records: Array(affectedRecords.values))
     }
 
     // MARK: - Remote replacement
@@ -321,52 +211,102 @@ final class GoogleSheetsClient {
                        accessToken: String,
                        spreadsheetId: String) async throws
     {
-        let metadataRows = try await readValues(ranges: ["_Meta!A1:B"],
-                                                accessToken: accessToken,
-                                                spreadsheetId: spreadsheetId)[0]
-        _ = try readOwnedMetadata(metadataRows)
-        let versionRow = metadataRows.lastIndex { $0.first == .string("schemaVersion") } ?? metadataRows.count
+        let metadataRows = try await readValues(ranges: ["_Meta!A1:B"], accessToken: accessToken, spreadsheetId: spreadsheetId)[0]
+        let version = try readWorkbookVersion(metadataRows)
+        try await writeWorkbook(records: snapshot.records, types: [.transaction, .category, .subcategory],
+                                replacing: true, version: version,
+                                accessToken: accessToken, spreadsheetId: spreadsheetId)
+    }
 
-        let records = Dictionary(grouping: snapshot.records.sorted {
-            $0.entityId.uuidString < $1.entityId.uuidString
-        }, by: \.entityType)
-        let tables = try [(title: "Transactions", rows: buildTransactionSheetValues(records[.transaction] ?? [], schema: .current)),
-                          (title: "Categories", rows: buildCategorySheetValues(records[.category] ?? [])),
-                          (title: "Subcategories", rows: buildSubcategorySheetValues(records[.subcategory] ?? []))]
-
+    private func writeWorkbook(records: [RemoteSyncRecord], types: Set<SyncEntityType>, replacing: Bool,
+                               version: WorkbookVersion, accessToken: String, spreadsheetId: String) async throws
+    {
         let sheets = try await readSheetProperties(accessToken: accessToken, spreadsheetId: spreadsheetId)
         let sheetsByTitle = Dictionary(uniqueKeysWithValues: sheets.map { ($0.title, $0) })
-        var sheetIDs = Set(sheets.map(\.sheetId))
+        let guardSheet = sheetsByTitle[Self.writeGuardTitle]
+        guard guardSheet?.sheetId == version.guardSheetId else {
+            throw GoogleSheetsClientError.workbookChanged
+        }
+        if let guardSheet {
+            guard guardSheet.hidden == true,
+                  guardSheet.gridProperties?.rowCount == 1,
+                  guardSheet.gridProperties?.columnCount == 1
+            else {
+                throw GoogleSheetsClientError.invalidData("Invalid Lootrack write guard")
+            }
+        }
+
+        var sheetIds = Set(sheets.map(\.sheetId))
+        // Advance the ID on each commit so a request holding an old ID can never
+        // delete a later guard. Competing writers choose the same successor.
+        let nextGuardStart = (version.guardSheetId ?? -1) + 1
+        guard nextGuardStart <= Int(Int32.max),
+              let nextGuardId = (nextGuardStart ... Int(Int32.max)).first(where: { !sheetIds.contains($0) })
+        else {
+            throw GoogleSheetsClientError.invalidData("No available Lootrack write guard ID")
+        }
+        sheetIds.insert(nextGuardId)
+
+        // Sheets applies these requests and the data writes atomically. The old
+        // guard must exist and the new guard ID and title must be available.
         var requests: [LayoutRequest] = []
+        if let guardSheet {
+            requests.append(LayoutRequest(deleteSheet: DeleteSheet(sheetId: guardSheet.sheetId)))
+        }
+        let nextGuard = SheetProperties(sheetId: nextGuardId, title: Self.writeGuardTitle,
+                                        gridProperties: GridProperties(rowCount: 1, columnCount: 1), hidden: true)
+        requests.append(LayoutRequest(addSheet: AddSheet(properties: nextGuard)))
+
+        let records = Dictionary(grouping: records.sorted { $0.entityId.uuidString < $1.entityId.uuidString },
+                                 by: \.entityType)
+        var tables: [(title: String, rows: [[Cell]])] = []
+        if types.contains(.transaction) {
+            tables.append(("Transactions", try buildTransactionSheetValues(records[.transaction] ?? [])))
+        }
+        if types.contains(.category) {
+            tables.append(("Categories", try buildCategorySheetValues(records[.category] ?? [])))
+        }
+        if types.contains(.subcategory) {
+            tables.append(("Subcategories", try buildSubcategorySheetValues(records[.subcategory] ?? [])))
+        }
 
         for table in tables {
             let columnCount = table.rows[0].count
             let sheet: SheetProperties
             if let existing = sheetsByTitle[table.title] {
                 sheet = existing
-            } else {
-                let sheetID = (0...).first { !sheetIDs.contains($0) }!
-                sheetIDs.insert(sheetID)
-                sheet = SheetProperties(sheetId: sheetID,
-                                        title: table.title,
+            } else if replacing {
+                guard nextGuardId < Int(Int32.max),
+                      let sheetId = ((nextGuardId + 1) ... Int(Int32.max)).first(where: { !sheetIds.contains($0) })
+                else {
+                    throw GoogleSheetsClientError.invalidData("No available sheet ID for \(table.title)")
+                }
+                sheetIds.insert(sheetId)
+                sheet = SheetProperties(sheetId: sheetId, title: table.title,
                                         gridProperties: GridProperties(rowCount: max(table.rows.count, 1000),
                                                                        columnCount: columnCount))
                 requests.append(LayoutRequest(addSheet: AddSheet(properties: sheet)))
+            } else {
+                throw GoogleSheetsClientError.invalidData("Missing \(table.title) sheet")
             }
 
             guard let grid = sheet.gridProperties else {
                 throw GoogleSheetsClientError.invalidData("\(table.title) is not a grid sheet")
             }
 
-            let rowCount = max(grid.rowCount, table.rows.count)
-            if rowCount > grid.rowCount {
-                requests.append(LayoutRequest(appendDimension: AppendDimension(sheetId: sheet.sheetId, dimension: "ROWS", length: rowCount - grid.rowCount)))
+            if table.rows.count > grid.rowCount {
+                requests.append(LayoutRequest(appendDimension: AppendDimension(sheetId: sheet.sheetId,
+                                                                                dimension: "ROWS",
+                                                                                length: table.rows.count - grid.rowCount)))
             }
             if columnCount > grid.columnCount {
-                requests.append(LayoutRequest(appendDimension: AppendDimension(sheetId: sheet.sheetId, dimension: "COLUMNS", length: columnCount - grid.columnCount)))
+                requests.append(LayoutRequest(appendDimension: AppendDimension(sheetId: sheet.sheetId,
+                                                                                dimension: "COLUMNS",
+                                                                                length: columnCount - grid.columnCount)))
             }
 
-            // A bounded UpdateCells range also clears old values after the last replacement row.
+            // Reset clears old rows. Normal pushes preserve cells outside the written ranges.
+            let rowCount = replacing ? max(grid.rowCount, table.rows.count) : table.rows.count
             let range = GridRange(sheetId: sheet.sheetId, endRowIndex: rowCount, endColumnIndex: columnCount)
             requests.append(LayoutRequest(updateCells: UpdateCells(range: range, values: table.rows)))
         }
@@ -374,32 +314,54 @@ final class GoogleSheetsClient {
         guard let metadataSheet = sheetsByTitle["_Meta"], let grid = metadataSheet.gridProperties else {
             throw GoogleSheetsClientError.invalidData("Missing _Meta grid")
         }
-        if versionRow >= grid.rowCount {
+
+        let metadataRowCount = max(version.schemaRow, version.guardRow) + 1
+        if metadataRowCount > grid.rowCount {
             requests.append(LayoutRequest(appendDimension: AppendDimension(sheetId: metadataSheet.sheetId,
-                                                                           dimension: "ROWS",
-                                                                           length: versionRow + 1 - grid.rowCount)))
+                                                                            dimension: "ROWS",
+                                                                            length: metadataRowCount - grid.rowCount)))
         }
-        let versionRange = GridRange(sheetId: metadataSheet.sheetId,
-                                     startRowIndex: versionRow,
-                                     endRowIndex: versionRow + 1,
-                                     endColumnIndex: 2)
-        let versionValues: [[Cell]] = [[.string("schemaVersion"), .string(SheetSchema.current.rawValue)]]
-        requests.append(LayoutRequest(updateCells: UpdateCells(range: versionRange, values: versionValues)))
+        if version.schema != .current {
+            let range = GridRange(sheetId: metadataSheet.sheetId, startRowIndex: version.schemaRow,
+                                  endRowIndex: version.schemaRow + 1, endColumnIndex: 2)
+            requests.append(LayoutRequest(updateCells: UpdateCells(range: range, values: [
+                [.string("schemaVersion"), .string(SheetSchema.current.rawValue)],
+            ])))
+        }
+        let range = GridRange(sheetId: metadataSheet.sheetId, startRowIndex: version.guardRow,
+                              endRowIndex: version.guardRow + 1, endColumnIndex: 2)
+        requests.append(LayoutRequest(updateCells: UpdateCells(range: range, values: [
+            [.string(Self.writeGuardKey), .string(String(nextGuardId))],
+        ])))
 
         guard let url = URL(string: "\(Self.baseURL)/\(spreadsheetId):batchUpdate") else {
             throw GoogleSheetsClientError.invalidURL
         }
 
-        // Commit the grid expansion, managed values, and version in one atomic Sheets request.
         let body = try JSONEncoder().encode(LayoutBatchUpdateRequest(requests: requests))
-        let _: BatchUpdateResponse = try await request(url: url, accessToken: accessToken, method: "POST", body: body)
+        do {
+            try Task.checkCancellation()
+            let _: BatchUpdateResponse = try await request(url: url, accessToken: accessToken, method: "POST", body: body)
+        } catch let error as GoogleSheetsClientError {
+            switch error {
+            case .apiError(status: 400, message: _), .apiError(status: 409, message: _):
+                // Only classify a validation failure as contention when the guard actually changed.
+                let latest = try? await readSheetProperties(accessToken: accessToken, spreadsheetId: spreadsheetId)
+                if let latest, latest.first(where: { $0.title == Self.writeGuardTitle })?.sheetId != version.guardSheetId {
+                    throw GoogleSheetsClientError.workbookChanged
+                }
+                throw error
+            default:
+                throw error
+            }
+        }
     }
 
     private func readSheetProperties(accessToken: String, spreadsheetId: String) async throws -> [SheetProperties] {
         guard var components = URLComponents(string: "\(Self.baseURL)/\(spreadsheetId)") else {
             throw GoogleSheetsClientError.invalidURL
         }
-        components.queryItems = [URLQueryItem(name: "fields", value: "sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)))")]
+        components.queryItems = [URLQueryItem(name: "fields", value: "sheets(properties(sheetId,title,hidden,gridProperties(rowCount,columnCount)))")]
 
         guard let url = components.url else {
             throw GoogleSheetsClientError.invalidURL
@@ -482,10 +444,9 @@ final class GoogleSheetsClient {
 
     // MARK: - Sheet building
 
-    private func buildTransactionSheetValues(_ records: [RemoteSyncRecord],
-                                             schema: SheetSchema) throws -> [[Cell]]
+    private func buildTransactionSheetValues(_ records: [RemoteSyncRecord]) throws -> [[Cell]]
     {
-        var values = [schema.transactionHeaders.map(Cell.string)]
+        var values = [SheetSchema.current.transactionHeaders.map(Cell.string)]
 
         for record in records {
             guard case let .transaction(transaction) = record.payload
@@ -495,16 +456,15 @@ final class GoogleSheetsClient {
                     .invalidData("Expected transaction payload")
             }
 
-            guard schema == .current || transaction.currencyCode == Currency.euro.code else {
-                throw GoogleSheetsClientError
-                    .invalidData("Google Sheets schema v4 only supports EUR transactions")
+            guard let currency = Currency(code: transaction.currencyCode) else {
+                throw GoogleSheetsClientError.invalidData("Unsupported transaction currency \(transaction.currencyCode)")
             }
 
             // Keep normal amounts numeric for Sheets formulas and store larger integers exactly as text.
-            let amount: Cell = schema == .current && !(-Self.maxNumericAmount ... Self.maxNumericAmount).contains(transaction.amount)
+            let amount: Cell = !(-Self.maxNumericAmount ... Self.maxNumericAmount).contains(transaction.amount)
                 ? .string(String(transaction.amount))
                 : .number(Double(transaction.amount))
-            var row: [Cell] = [.string(transaction.id.uuidString.lowercased()),
+            let row: [Cell] = [.string(transaction.id.uuidString.lowercased()),
                                .string(transaction.type.rawValue),
                                amount,
                                .string(transaction.note),
@@ -516,13 +476,8 @@ final class GoogleSheetsClient {
                                .string(Self.iso8601Fractional.string(from: transaction.updatedAt)),
                                .string(transaction.deletedAt.map { Self.iso8601Fractional.string(from: $0) } ?? ""),
                                .number(Double(record.revision)),
-                               .string(record.mutationId.uuidString.lowercased())]
-            if schema == .current {
-                guard let currency = Currency(code: transaction.currencyCode) else {
-                    throw GoogleSheetsClientError.invalidData("Unsupported transaction currency \(transaction.currencyCode)")
-                }
-                row.append(.string(currency.code))
-            }
+                               .string(record.mutationId.uuidString.lowercased()),
+                               .string(currency.code)]
             values.append(row)
         }
 
@@ -678,7 +633,7 @@ final class GoogleSheetsClient {
                 case .legacy:
                     amount = try readInteger(row, index: 2, context: context, field: "amountInCents", minimum: 0)
                     currencyCode = Currency.euro.code
-                case .current:
+                case .multiCurrency, .current:
                     amount = try readMinorUnits(row, context: context)
                     let code = try readRequiredString(row, index: 13, context: context, field: "currencyCode")
                     guard let currency = Currency(code: code) else {
@@ -1017,6 +972,25 @@ final class GoogleSheetsClient {
     }
 
     // MARK: - Spreadsheet validation
+
+    private func readWorkbookVersion(_ rows: [[Cell]]) throws -> WorkbookVersion {
+        let metadata = try readOwnedMetadata(rows)
+        let schema = metadata["schemaVersion"].flatMap(SheetSchema.init(rawValue:))
+        let schemaRow = rows.lastIndex { $0.first == .string("schemaVersion") } ?? rows.count
+        let guardRow = rows.lastIndex { $0.first == .string(Self.writeGuardKey) }
+        let guardSheetId = metadata[Self.writeGuardKey].flatMap(Int.init)
+
+        if schema == .current {
+            guard let guardSheetId, (0 ... Int(Int32.max)).contains(guardSheetId) else {
+                throw GoogleSheetsClientError.invalidData("Missing or invalid Lootrack write guard ID")
+            }
+        } else if guardRow != nil {
+            throw GoogleSheetsClientError.invalidData("Unexpected Lootrack write guard metadata")
+        }
+
+        return WorkbookVersion(schema: schema, schemaRow: schemaRow, guardSheetId: guardSheetId,
+                               guardRow: guardRow ?? max(rows.count, schemaRow + 1))
+    }
 
     private func readOwnedMetadata(_ rows: [[Cell]]) throws -> [String: String] {
         try validateHeaders(actual:
@@ -1391,7 +1365,7 @@ final class GoogleSheetsClient {
                                        body: Data? = nil) async throws -> T
     {
         var request =
-            URLRequest(url: url)
+            URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
 
         request.httpMethod =
             method
@@ -1489,24 +1463,6 @@ final class GoogleSheetsClient {
         let values: [[Cell]]?
     }
 
-    private struct BatchUpdateRequest:
-        Encodable
-    {
-        let valueInputOption: String
-
-        let includeValuesInResponse: Bool
-
-        let data: [WriteValueRange]
-    }
-
-    private struct WriteValueRange:
-        Encodable
-    {
-        let range: String
-        let majorDimension: String
-        let values: [[Cell]]
-    }
-
     private struct BatchUpdateResponse:
         Decodable
     {
@@ -1526,6 +1482,7 @@ final class GoogleSheetsClient {
         let sheetId: Int
         let title: String
         let gridProperties: GridProperties?
+        var hidden: Bool? = nil
     }
 
     private struct GridProperties: Codable {
@@ -1539,12 +1496,17 @@ final class GoogleSheetsClient {
 
     private struct LayoutRequest: Encodable {
         var addSheet: AddSheet?
+        var deleteSheet: DeleteSheet?
         var appendDimension: AppendDimension?
         var updateCells: UpdateCells?
     }
 
     private struct AddSheet: Encodable {
         let properties: SheetProperties
+    }
+
+    private struct DeleteSheet: Encodable {
+        let sheetId: Int
     }
 
     private struct AppendDimension: Encodable {
@@ -1740,5 +1702,6 @@ nonisolated enum GoogleSheetsClientError:
 
     case invalidData(String)
 
+    case workbookChanged
     case writeConflict(SyncEntityKey)
 }

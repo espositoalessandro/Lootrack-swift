@@ -51,7 +51,8 @@ nonisolated struct SyncReconciler {
                                          by: { mutation in mutation.payload.key })
             .mapValues {
                 mutations in
-                mutations.sorted { $0.createdAt < $1.createdAt }
+                // Revisions track the causal order even if the device clock changes.
+                mutations.sorted { ($0.expectedRevision ?? 0) < ($1.expectedRevision ?? 0) }
             }
 
         var keys = Set(localEntities.keys)

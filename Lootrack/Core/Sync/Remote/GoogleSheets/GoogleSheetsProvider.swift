@@ -281,7 +281,7 @@ final class GoogleSheetsProvider: SyncProvider {
             case .invalidData:
                 return SyncProviderError.invalidRemoteData
 
-            case .writeConflict:
+            case .workbookChanged, .writeConflict:
                 return SyncProviderError.remoteChanged
             }
         }
