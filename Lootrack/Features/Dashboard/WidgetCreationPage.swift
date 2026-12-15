@@ -2,6 +2,7 @@ import SwiftUI
 
 struct WidgetCreationPage: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let type: DashboardWidgetType
     let currency: Currency
@@ -12,11 +13,15 @@ struct WidgetCreationPage: View {
     @State private var showSaveConfirmation = false
 
     @State private var operandFrames: [UUID: CGRect] = [:]
-    @State private var draggedValueID: UUID?
+    @State private var reorder: WidgetValueReorder?
     @State private var dragTranslation: CGFloat = 0
     @GestureState private var isReordering = false
 
     private let compositionSpace = "widgetComposition"
+
+    private var reorderAnimation: Animation? {
+        reduceMotion ? nil : .spring(duration: 0.24, bounce: 0)
+    }
 
     private var canSave: Bool {
         !draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !draft.values.isEmpty
@@ -56,7 +61,9 @@ struct WidgetCreationPage: View {
                 } header: {
                     Text("Values")
                 } footer: {
-                    Text("Drag values to rearrange them. Operators stay in place.")
+                    if draft.values.count > 1 {
+                        Text("Drag the handles to rearrange values.")
+                    }
                 }
             }
 
@@ -69,9 +76,8 @@ struct WidgetCreationPage: View {
             }
         }
         .onChange(of: isReordering) { _, active in
-            if !active, draggedValueID != nil {
-                draggedValueID = nil
-                dragTranslation = 0
+            if !active, let reorder, !reorder.isSettling {
+                finishReorder(at: reorder.source)
             }
         }
         .navigationTitle(type == .numeric ? Text("New Numeric Widget") : Text("New Chart Widget"))
@@ -140,33 +146,14 @@ struct WidgetCreationPage: View {
 
     private var composition: some View {
         VStack(spacing: 10) {
-            ForEach(draft.values) { value in
-                if let index = draft.values.firstIndex(where: { $0.id == value.id }),
-                   index > 0
-                {
-                    operationRow(at: index - 1)
-                }
+            ForEach(compositionRows) { row in
+                switch row {
+                case .operation(let index):
+                    operationRow(at: index)
 
-                valueRow(value)
-                    .background {
-                        GeometryReader { geometry in
-                            Color.clear.preference(
-                                key: WidgetOperandFramesKey.self,
-                                value: [value.id: geometry.frame(in: .named(compositionSpace))]
-                            )
-                        }
-                    }
-                    .opacity(draggedValueID == value.id ? 0.25 : 1)
-                    .overlay {
-                        if draggedValueID != nil,
-                           draggedValueID != value.id,
-                           dropTarget(translation: dragTranslation) == value.id
-                        {
-                            RoundedRectangle(cornerRadius: 24)
-                                .strokeBorder(Color.accentColor, lineWidth: 2)
-                                .allowsHitTesting(false)
-                        }
-                    }
+                case .value(let value):
+                    operandRow(value)
+                }
             }
         }
         .coordinateSpace(name: compositionSpace)
@@ -174,19 +161,51 @@ struct WidgetCreationPage: View {
             operandFrames = frames
         }
         .overlay(alignment: .topLeading) {
-            // Only the active operand is drawn above the stationary expression.
-            if let draggedValueID,
-               let value = draft.values.first(where: { $0.id == draggedValueID }),
-               let frame = operandFrames[draggedValueID]
+            if let reorder,
+               let value = draft.values.first(where: { $0.id == reorder.id })
             {
+                let frame = reorder.sourceFrame
                 valueCard(value)
                     .frame(width: frame.width, height: frame.height)
                     .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
                     .position(x: frame.midX, y: frame.midY + dragTranslation)
+                    .transaction { transaction in
+                        if !reorder.isSettling { transaction.animation = nil }
+                    }
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
         }
+    }
+
+    private var compositionRows: [WidgetCompositionRow] {
+        var values = draft.values
+        if let reorder, reorder.source != reorder.target {
+            let value = values.remove(at: reorder.source)
+            values.insert(value, at: reorder.target)
+        }
+
+        var rows: [WidgetCompositionRow] = []
+        for (index, value) in values.enumerated() {
+            if index > 0 { rows.append(.operation(index - 1)) }
+            rows.append(.value(value))
+        }
+        return rows
+    }
+
+    private func operandRow(_ value: WidgetValueDraft) -> some View {
+        let isDragged = reorder?.id == value.id
+
+        return valueCard(value, isPlaceholder: isDragged)
+            .accessibilityHidden(isDragged)
+            .background {
+                GeometryReader { geometry in
+                    Color.clear.preference(
+                        key: WidgetOperandFramesKey.self,
+                        value: [value.id: geometry.frame(in: .named(compositionSpace))]
+                    )
+                }
+            }
     }
 
     private func operationRow(at index: Int) -> some View {
@@ -201,119 +220,147 @@ struct WidgetCreationPage: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func valueCard(_ value: WidgetValueDraft) -> some View {
+    private func valueCard(_ value: WidgetValueDraft, isPlaceholder: Bool = false) -> some View {
         HStack(spacing: 12) {
             Button {
                 editingValue = value
             } label: {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(value.title)
-                            .foregroundStyle(.primary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(value.title)
+                        .foregroundStyle(.primary)
 
-                        Text(value.summary)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Spacer()
-
-                    Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.tertiary)
+                    Text(value.summary)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityHint("Edit value")
+            .opacity(isPlaceholder ? 0 : 1)
+            .allowsHitTesting(reorder == nil)
 
-            Image(systemName: "line.3.horizontal")
-                .foregroundStyle(.secondary)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-                .highPriorityGesture(reorderGesture(for: value.id))
-                .accessibilityLabel("Reorder value")
+            HStack(spacing: 0) {
+                valueMenu(value)
+                    .opacity(isPlaceholder ? 0 : 1)
+                    .allowsHitTesting(reorder == nil)
+
+                if draft.values.count > 1 {
+                    Color.clear
+                        .overlay {
+                            Image(systemName: "line.3.horizontal")
+                                .foregroundStyle(.secondary)
+                                .opacity(isPlaceholder ? 0 : 1)
+                        }
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                        .highPriorityGesture(reorderGesture(for: value.id))
+                        .accessibilityHidden(true)
+                }
+            }
         }
         .padding(.leading, 20)
         .padding(.trailing, 12)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground),
-                    in: .rect(cornerRadius: 24))
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 24)
+            if isPlaceholder {
+                shape.strokeBorder(.quaternary, style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+            } else {
+                shape.fill(Color(uiColor: .secondarySystemGroupedBackground))
+            }
+        }
         .contentShape(.rect(cornerRadius: 24))
     }
 
-    private func valueRow(_ value: WidgetValueDraft) -> some View {
-        valueCard(value)
-            .contextMenu {
-                let index = draft.values.firstIndex(where: { $0.id == value.id })
+    private func valueMenu(_ value: WidgetValueDraft) -> some View {
+        Menu {
+            let index = draft.values.firstIndex(where: { $0.id == value.id })
 
-                if let index, index > 0 {
-                    Button {
+            if let index, index > 0 {
+                Button {
+                    withAnimation(reorderAnimation) {
                         moveValue(value.id, to: index - 1)
-                    } label: {
-                        Label("Move Up", systemImage: "arrow.up")
                     }
-                }
-
-                if let index, index + 1 < draft.values.count {
-                    Button {
-                        moveValue(value.id, to: index + 1)
-                    } label: {
-                        Label("Move Down", systemImage: "arrow.down")
-                    }
-                }
-
-                Button(role: .destructive) {
-                    removeValue(value.id)
                 } label: {
-                    Label("Delete", systemImage: "trash")
+                    Label("Move Up", systemImage: "arrow.up")
                 }
             }
+
+            if let index, index + 1 < draft.values.count {
+                Button {
+                    withAnimation(reorderAnimation) {
+                        moveValue(value.id, to: index + 1)
+                    }
+                } label: {
+                    Label("Move Down", systemImage: "arrow.down")
+                }
+            }
+
+            Button(role: .destructive) {
+                removeValue(value.id)
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .foregroundStyle(.secondary)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Options for \(value.title)")
     }
 
     private func reorderGesture(for id: UUID) -> some Gesture {
-        DragGesture(minimumDistance: 0, coordinateSpace: .named(compositionSpace))
+        DragGesture(minimumDistance: 4, coordinateSpace: .named(compositionSpace))
             .updating($isReordering) { _, active, _ in
                 active = true
             }
             .onChanged { gesture in
-                guard draft.values.count > 1, operandFrames[id] != nil,
-                      draggedValueID == nil || draggedValueID == id
+                if reorder == nil { beginReorder(for: id) }
+                guard let reorder, reorder.id == id, !reorder.isSettling
                 else { return }
 
-                draggedValueID = id
                 dragTranslation = gesture.translation.height
-            }
-            .onEnded { gesture in
-                guard draggedValueID == id else { return }
-
-                let target = dropTarget(translation: gesture.translation.height)
-
-                withAnimation {
-                    draggedValueID = nil
-                    dragTranslation = 0
-
-                    if let target,
-                       let index = draft.values.firstIndex(where: { $0.id == target })
-                    {
-                        moveValue(id, to: index)
+                let target = reorder.destination(for: dragTranslation)
+                if reorder.target != target {
+                    withAnimation(reorderAnimation) {
+                        self.reorder?.target = target
                     }
                 }
             }
+            .onEnded { gesture in
+                guard let reorder, reorder.id == id, !reorder.isSettling
+                else { return }
+
+                finishReorder(at: reorder.destination(for: gesture.translation.height))
+            }
     }
 
-    private func dropTarget(translation: CGFloat) -> UUID? {
-        guard let draggedValueID,
-              let sourceFrame = operandFrames[draggedValueID]
-        else { return nil }
+    private func beginReorder(for id: UUID) {
+        let frames = draft.values.compactMap { operandFrames[$0.id] }
+        guard frames.count == draft.values.count,
+              let source = draft.values.firstIndex(where: { $0.id == id })
+        else { return }
 
-        let center = sourceFrame.midY + translation
+        reorder = WidgetValueReorder(id: id, source: source, frames: frames, target: source)
+    }
 
-        return draft.values.compactMap { value -> (UUID, CGFloat)? in
-            guard let frame = operandFrames[value.id] else { return nil }
-            return (value.id, abs(frame.midY - center))
+    private func finishReorder(at target: Int) {
+        guard let reorder, !reorder.isSettling else { return }
+
+        withAnimation(reorderAnimation, completionCriteria: .removed) {
+            self.reorder?.target = target
+            self.reorder?.isSettling = true
+            dragTranslation = reorder.translation(to: target)
+        } completion: {
+            moveValue(reorder.id, to: target)
+            self.reorder = nil
+            dragTranslation = 0
         }
-        .min { $0.1 < $1.1 }?.0
     }
 
     private func moveValue(_ id: UUID, to target: Int) {
@@ -322,10 +369,8 @@ struct WidgetCreationPage: View {
               source != target
         else { return }
 
-        withAnimation {
-            let value = draft.values.remove(at: source)
-            draft.values.insert(value, at: target)
-        }
+        let value = draft.values.remove(at: source)
+        draft.values.insert(value, at: target)
     }
 
     private func removeValue(_ id: UUID) {
@@ -335,6 +380,59 @@ struct WidgetCreationPage: View {
         withAnimation {
             draft.remove(at: IndexSet(integer: index))
         }
+    }
+}
+
+private enum WidgetCompositionRow: Identifiable {
+    enum ID: Hashable {
+        case operation(Int)
+        case value(UUID)
+    }
+
+    case operation(Int)
+    case value(WidgetValueDraft)
+
+    var id: ID {
+        switch self {
+        case .operation(let index): .operation(index)
+        case .value(let value): .value(value.id)
+        }
+    }
+}
+
+private struct WidgetValueReorder {
+    let id: UUID
+    let source: Int
+    let frames: [CGRect]
+    var target: Int
+    var isSettling = false
+
+    var sourceFrame: CGRect { frames[source] }
+
+    func destination(for translation: CGFloat) -> Int {
+        let center = sourceFrame.midY + translation
+        let threshold: CGFloat = 6
+        var destination = target
+
+        // The gaps at pickup stay stable while the cards animate around the drag.
+        while destination > 0, center < gap(before: destination) - threshold {
+            destination -= 1
+        }
+        while destination + 1 < frames.count, center > gap(before: destination + 1) + threshold {
+            destination += 1
+        }
+        return destination
+    }
+
+    func translation(to destination: Int) -> CGFloat {
+        // The reordered range keeps its original outer edges, even with uneven card heights.
+        if destination < source { return frames[destination].minY - sourceFrame.minY }
+        if destination > source { return frames[destination].maxY - sourceFrame.maxY }
+        return 0
+    }
+
+    private func gap(before index: Int) -> CGFloat {
+        (frames[index - 1].maxY + frames[index].minY) / 2
     }
 }
 
