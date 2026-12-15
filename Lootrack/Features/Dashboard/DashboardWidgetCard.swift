@@ -61,50 +61,63 @@ struct DashboardWidgetCard: View {
     private func chart(_ points: [DashboardWidgetChartPoint]) -> some View {
         if let first = points.first, let last = points.last {
             let calendar = TransactionDate.calendar
-            let domainEnd = calendar.dateInterval(of: chartUnit, for: last.date)?.end
-                ?? last.date.addingTimeInterval(86_400)
-            let visiblePeriodCount = 4
-            let recentStart = calendar.date(byAdding: chartUnit,
-                                            value: -(visiblePeriodCount - 1),
-                                            to: last.date) ?? first.date
-            let visibleStart = max(first.date, recentStart)
+            // The evaluator already omits empty periods. Plot their positions
+            // rather than elapsed time so gaps do not take up chart space.
+            let visiblePeriodCount = min(4, points.count)
+            let domainStart = -0.5
+            let domainEnd = Double(points.count) - 0.5
+            let visibleStart = Double(points.count - visiblePeriodCount) - 0.5
 
-            Chart(points) { point in
+            Chart(points.indices, id: \.self) { index in
+                let point = points[index]
+                let position = Double(index)
                 switch widget.chartStyle ?? .line {
                 case .candlesticks:
                     BarMark(
-                        x: .value("Period", point.date, unit: chartUnit, calendar: calendar),
-                        y: .value("Value", currency.majorUnits(for: point.amount))
+                        x: .value("Period", position),
+                        y: .value("Value", currency.majorUnits(for: point.amount)),
+                        width: .fixed(8)
                     )
                     .foregroundStyle(Color.accentColor)
-                    .cornerRadius(3)
+                    .cornerRadius(2)
+                    .accessibilityLabel(Text(point.date, format: axisDateFormat))
                     .accessibilityValue(Text(settings.formattedAmount(point.amount, currency: currency)))
 
                 case .line:
                     LineMark(
-                        x: .value("Period", point.date, unit: chartUnit, calendar: calendar),
+                        x: .value("Period", position),
                         y: .value("Value", currency.majorUnits(for: point.amount))
                     )
                     .foregroundStyle(Color.accentColor)
                     .interpolationMethod(.catmullRom)
+                    .lineStyle(StrokeStyle(lineWidth: 1.5))
+                    .accessibilityLabel(Text(point.date, format: axisDateFormat))
                     .accessibilityValue(Text(settings.formattedAmount(point.amount, currency: currency)))
 
                     if points.count == 1 {
                         PointMark(
-                            x: .value("Period", point.date, unit: chartUnit, calendar: calendar),
+                            x: .value("Period", position),
                             y: .value("Value", currency.majorUnits(for: point.amount))
                         )
                         .foregroundStyle(Color.accentColor)
+                        .symbolSize(16)
                     }
                 }
             }
-            .chartXScale(domain: first.date ... domainEnd, range: .plotDimension(padding: 0))
-            .chartScrollableAxes(visibleStart > first.date ? .horizontal : [])
-            .chartXVisibleDomain(length: domainEnd.timeIntervalSince(visibleStart))
+            .chartXScale(domain: domainStart ... domainEnd, range: .plotDimension(padding: 0))
+            .chartScrollableAxes(points.count > visiblePeriodCount ? .horizontal : [])
+            .chartXVisibleDomain(length: Double(visiblePeriodCount))
             .chartScrollPosition(initialX: visibleStart)
             .chartXAxis {
-                AxisMarks(values: points.map(\.date)) {
-                    AxisValueLabel(format: axisDateFormat, centered: true)
+                AxisMarks(values: points.indices.map { Double($0) }) { value in
+                    if let position = value.as(Double.self),
+                       let index = Int(exactly: position),
+                       points.indices.contains(index)
+                    {
+                        AxisValueLabel(centered: false) {
+                            Text(points[index].date, format: axisDateFormat)
+                        }
+                    }
                 }
             }
             .chartYAxis {
@@ -121,6 +134,7 @@ struct DashboardWidgetCard: View {
             .id(ChartViewport(grouping: widget.grouping,
                               first: first.date,
                               last: last.date,
+                              count: points.count,
                               currencyCode: currency.code))
         } else {
             Text("No matching transactions.")
@@ -148,15 +162,6 @@ struct DashboardWidgetCard: View {
         return style
     }
 
-    private var chartUnit: Calendar.Component {
-        switch widget.grouping ?? .month {
-        case .day: .day
-        case .week: .weekOfYear
-        case .month: .month
-        case .year: .year
-        }
-    }
-
     private var minimumHeight: CGFloat {
         switch widget.type {
         case .numeric:
@@ -171,5 +176,6 @@ private struct ChartViewport: Hashable {
     let grouping: WidgetGrouping?
     let first: Date
     let last: Date
+    let count: Int
     let currencyCode: String
 }
