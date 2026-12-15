@@ -48,11 +48,6 @@ struct DashboardWidgetCard: View {
                 .minimumScaleFactor(0.7)
             
         case .chart(let points):
-            Text(settings.formattedAmount(points.last?.amount ?? 0, currency: currency))
-                .font(.title2)
-                .fontWeight(.bold)
-                .monospacedDigit()
-            
             chart(points)
         }
     }
