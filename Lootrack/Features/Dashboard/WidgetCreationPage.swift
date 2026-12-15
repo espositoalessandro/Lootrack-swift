@@ -11,6 +11,13 @@ struct WidgetCreationPage: View {
     @State private var showDiscardConfirmation = false
     @State private var showSaveConfirmation = false
 
+    @State private var operandFrames: [UUID: CGRect] = [:]
+    @State private var draggedValueID: UUID?
+    @State private var dragTranslation: CGFloat = 0
+    @GestureState private var isReordering = false
+
+    private let compositionSpace = "widgetComposition"
+
     private var canSave: Bool {
         !draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !draft.values.isEmpty
     }
@@ -59,6 +66,12 @@ struct WidgetCreationPage: View {
                 } label: {
                     Label("Add Value", systemImage: "plus.circle.fill")
                 }
+            }
+        }
+        .onChange(of: isReordering) { _, active in
+            if !active, draggedValueID != nil {
+                draggedValueID = nil
+                dragTranslation = 0
             }
         }
         .navigationTitle(type == .numeric ? Text("New Numeric Widget") : Text("New Chart Widget"))
@@ -126,18 +139,53 @@ struct WidgetCreationPage: View {
     }
 
     private var composition: some View {
-        WidgetCompositionLayout(valueCount: draft.values.count) {
+        VStack(spacing: 10) {
             ForEach(draft.values) { value in
-                valueRow(value)
-            }
-            .reorderable()
+                if let index = draft.values.firstIndex(where: { $0.id == value.id }),
+                   index > 0
+                {
+                    operationRow(at: index - 1)
+                }
 
-            ForEach(draft.operations.indices, id: \.self) { index in
-                operationRow(at: index)
+                valueRow(value)
+                    .background {
+                        GeometryReader { geometry in
+                            Color.clear.preference(
+                                key: WidgetOperandFramesKey.self,
+                                value: [value.id: geometry.frame(in: .named(compositionSpace))]
+                            )
+                        }
+                    }
+                    .opacity(draggedValueID == value.id ? 0.25 : 1)
+                    .overlay {
+                        if draggedValueID != nil,
+                           draggedValueID != value.id,
+                           dropTarget(translation: dragTranslation) == value.id
+                        {
+                            RoundedRectangle(cornerRadius: 24)
+                                .strokeBorder(Color.accentColor, lineWidth: 2)
+                                .allowsHitTesting(false)
+                        }
+                    }
             }
         }
-        .reorderContainer(for: WidgetValueDraft.self) { difference in
-            apply(difference)
+        .coordinateSpace(name: compositionSpace)
+        .onPreferenceChange(WidgetOperandFramesKey.self) { frames in
+            operandFrames = frames
+        }
+        .overlay(alignment: .topLeading) {
+            // Only the active operand is drawn above the stationary expression.
+            if let draggedValueID,
+               let value = draft.values.first(where: { $0.id == draggedValueID }),
+               let frame = operandFrames[draggedValueID]
+            {
+                valueCard(value)
+                    .frame(width: frame.width, height: frame.height)
+                    .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
+                    .position(x: frame.midX, y: frame.midY + dragTranslation)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
         }
     }
 
@@ -153,7 +201,7 @@ struct WidgetCreationPage: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func valueRow(_ value: WidgetValueDraft) -> some View {
+    private func valueCard(_ value: WidgetValueDraft) -> some View {
         HStack(spacing: 12) {
             Button {
                 editingValue = value
@@ -181,7 +229,9 @@ struct WidgetCreationPage: View {
             Image(systemName: "line.3.horizontal")
                 .foregroundStyle(.secondary)
                 .frame(minWidth: 44, minHeight: 44)
-                .accessibilityHidden(true)
+                .contentShape(Rectangle())
+                .highPriorityGesture(reorderGesture(for: value.id))
+                .accessibilityLabel("Reorder value")
         }
         .padding(.leading, 20)
         .padding(.trailing, 12)
@@ -190,52 +240,80 @@ struct WidgetCreationPage: View {
         .background(Color(uiColor: .secondarySystemGroupedBackground),
                     in: .rect(cornerRadius: 24))
         .contentShape(.rect(cornerRadius: 24))
-        .contextMenu {
-            let index = draft.values.firstIndex(where: { $0.id == value.id })
-
-            if let index, index > 0 {
-                Button {
-                    moveValue(value.id, to: index - 1)
-                } label: {
-                    Label("Move Up", systemImage: "arrow.up")
-                }
-            }
-
-            if let index, index + 1 < draft.values.count {
-                Button {
-                    moveValue(value.id, to: index + 1)
-                } label: {
-                    Label("Move Down", systemImage: "arrow.down")
-                }
-            }
-
-            Button(role: .destructive) {
-                removeValue(value.id)
-            } label: {
-                Label("Delete", systemImage: "trash")
-            }
-        }
     }
 
-    private func apply(_ difference: ReorderDifference<WidgetValueDraft.ID, ReorderableSingleCollectionIdentifier>) {
-        let sourceIDs = Set(difference.sources)
-        let moved = difference.sources.compactMap { id in
-            draft.values.first { $0.id == id }
+    private func valueRow(_ value: WidgetValueDraft) -> some View {
+        valueCard(value)
+            .contextMenu {
+                let index = draft.values.firstIndex(where: { $0.id == value.id })
+
+                if let index, index > 0 {
+                    Button {
+                        moveValue(value.id, to: index - 1)
+                    } label: {
+                        Label("Move Up", systemImage: "arrow.up")
+                    }
+                }
+
+                if let index, index + 1 < draft.values.count {
+                    Button {
+                        moveValue(value.id, to: index + 1)
+                    } label: {
+                        Label("Move Down", systemImage: "arrow.down")
+                    }
+                }
+
+                Button(role: .destructive) {
+                    removeValue(value.id)
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
+            }
+    }
+
+    private func reorderGesture(for id: UUID) -> some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .named(compositionSpace))
+            .updating($isReordering) { _, active, _ in
+                active = true
+            }
+            .onChanged { gesture in
+                guard draft.values.count > 1, operandFrames[id] != nil,
+                      draggedValueID == nil || draggedValueID == id
+                else { return }
+
+                draggedValueID = id
+                dragTranslation = gesture.translation.height
+            }
+            .onEnded { gesture in
+                guard draggedValueID == id else { return }
+
+                let target = dropTarget(translation: gesture.translation.height)
+
+                withAnimation {
+                    draggedValueID = nil
+                    dragTranslation = 0
+
+                    if let target,
+                       let index = draft.values.firstIndex(where: { $0.id == target })
+                    {
+                        moveValue(id, to: index)
+                    }
+                }
+            }
+    }
+
+    private func dropTarget(translation: CGFloat) -> UUID? {
+        guard let draggedValueID,
+              let sourceFrame = operandFrames[draggedValueID]
+        else { return nil }
+
+        let center = sourceFrame.midY + translation
+
+        return draft.values.compactMap { value -> (UUID, CGFloat)? in
+            guard let frame = operandFrames[value.id] else { return nil }
+            return (value.id, abs(frame.midY - center))
         }
-        guard !moved.isEmpty else { return }
-
-        var reordered = draft.values.filter { !sourceIDs.contains($0.id) }
-
-        switch difference.destination.position {
-        case .before(let destinationID):
-            let index = reordered.firstIndex { $0.id == destinationID } ?? reordered.endIndex
-            reordered.insert(contentsOf: moved, at: index)
-        case .end:
-            reordered.append(contentsOf: moved)
-        }
-
-        // Operators are positional and must not move with their operands.
-        draft.values = reordered
+        .min { $0.1 < $1.1 }?.0
     }
 
     private func moveValue(_ id: UUID, to target: Int) {
@@ -260,61 +338,12 @@ struct WidgetCreationPage: View {
     }
 }
 
-// Operands form one native reorderable collection. Operators are separate
-// layout children, placed in the gaps rather than attached to the values.
-private nonisolated struct WidgetCompositionLayout: Layout {
-    let valueCount: Int
+private nonisolated struct WidgetOperandFramesKey: PreferenceKey {
+    static let defaultValue: [UUID: CGRect] = [:]
 
-    private let spacing: CGFloat = 10
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? subviews.map {
-            $0.sizeThatFits(.unspecified).width
-        }.max() ?? 0
-
-        let frames = frames(for: subviews, width: width)
-
-        return CGSize(width: width,
-                      height: frames.map(\.maxY).max() ?? 0)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let frames = frames(for: subviews, width: bounds.width)
-
-        for (index, frame) in frames.enumerated() {
-            subviews[index].place(at: CGPoint(x: bounds.minX + frame.minX,
-                                              y: bounds.minY + frame.minY),
-                                  anchor: .topLeading,
-                                  proposal: ProposedViewSize(width: frame.width,
-                                                             height: frame.height))
-        }
-    }
-
-    private func frames(for subviews: Subviews, width: CGFloat) -> [CGRect] {
-        let operandCount = min(valueCount, subviews.count)
-        guard operandCount > 0 else { return [] }
-
-        var frames = Array(repeating: CGRect.zero, count: subviews.count)
-        var y: CGFloat = 0
-
-        func place(_ index: Int) {
-            let size = subviews[index].sizeThatFits(ProposedViewSize(width: width, height: nil))
-            frames[index] = CGRect(x: 0, y: y, width: width, height: size.height)
-            y += size.height + spacing
-        }
-
-        for index in 0 ..< operandCount {
-            if index > 0 {
-                let operatorIndex = operandCount + index - 1
-
-                if operatorIndex < subviews.count {
-                    place(operatorIndex)
-                }
-            }
-
-            place(index)
-        }
-
-        return frames
+    static func reduce(value: inout [UUID: CGRect],
+                       nextValue: () -> [UUID: CGRect])
+    {
+        value.merge(nextValue(), uniquingKeysWith: { _, latest in latest })
     }
 }
