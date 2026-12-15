@@ -10,11 +10,15 @@ struct WidgetCreationPage: View {
     @Query(CategoryQueries.activeByName) private var categories: [Category]
     @Query(SubcategoryQueries.activeByName) private var subcategories: [Subcategory]
     @Query(sort: \DashboardWidgetPlacement.position) private var placements: [DashboardWidgetPlacement]
+    @Query private var records: [DashboardWidgetRecord]
 
     let type: DashboardWidgetType
     let currency: Currency
 
-    @State private var draft = WidgetDraft()
+    private let existingWidget: DashboardWidgetDefinition?
+    private let initialDraft: WidgetDraft
+
+    @State private var draft: WidgetDraft
     @State private var editingValue: WidgetValueDraft?
     @State private var showDiscardConfirmation = false
     @State private var showSaveError = false
@@ -25,6 +29,33 @@ struct WidgetCreationPage: View {
     @GestureState private var isReordering = false
 
     private let compositionSpace = "widgetComposition"
+
+    init(type: DashboardWidgetType, currency: Currency) {
+        let draft = WidgetDraft()
+        self.type = type
+        self.currency = currency
+        existingWidget = nil
+        initialDraft = draft
+        _draft = State(initialValue: draft)
+    }
+
+    init(widget: DashboardWidgetDefinition, currency: Currency) {
+        let draft = WidgetDraft(widget: widget)
+        type = widget.type
+        self.currency = currency
+        existingWidget = widget
+        initialDraft = draft
+        _draft = State(initialValue: draft)
+    }
+
+    private var navigationTitle: LocalizedStringKey {
+        switch (existingWidget != nil, type) {
+        case (false, .numeric): "New Numeric Widget"
+        case (false, .chart): "New Chart Widget"
+        case (true, .numeric): "Edit Numeric Widget"
+        case (true, .chart): "Edit Chart Widget"
+        }
+    }
 
     private var reorderAnimation: Animation? {
         reduceMotion ? nil : .spring(duration: 0.24, bounce: 0)
@@ -87,14 +118,14 @@ struct WidgetCreationPage: View {
                 finishReorder(at: reorder.source)
             }
         }
-        .navigationTitle(type == .numeric ? Text("New Numeric Widget") : Text("New Chart Widget"))
+        .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") {
-                    if draft == WidgetDraft() {
+                    if draft == initialDraft {
                         dismiss()
                     } else {
                         showDiscardConfirmation = true
@@ -114,7 +145,7 @@ struct WidgetCreationPage: View {
                 draft.save(updatedValue)
             }
         }
-        .confirmationDialog("Discard this widget?",
+        .confirmationDialog("Discard changes?",
                             isPresented: $showDiscardConfirmation,
                             titleVisibility: .visible)
         {
@@ -137,12 +168,24 @@ struct WidgetCreationPage: View {
         else { return }
 
         do {
-            let record = try DashboardWidgetRecord(definition)
-            let position = (placements.last?.position ?? -1) + 1
+            if let existingWidget {
+                guard let record = records.first(where: { $0.id == existingWidget.id.uuidString })
+                else {
+                    showSaveError = true
+                    return
+                }
 
-            try modelContext.transaction {
-                modelContext.insert(record)
-                modelContext.insert(DashboardWidgetPlacement(widgetID: record.id, position: position))
+                try modelContext.transaction {
+                    try record.update(definition)
+                }
+            } else {
+                let record = try DashboardWidgetRecord(definition)
+                let position = (placements.last?.position ?? -1) + 1
+
+                try modelContext.transaction {
+                    modelContext.insert(record)
+                    modelContext.insert(DashboardWidgetPlacement(widgetID: record.id, position: position))
+                }
             }
 
             dismiss()

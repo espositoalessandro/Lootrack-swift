@@ -15,8 +15,10 @@ struct Dashboard: View {
     @State private var selectedCurrencyCode = Currency.euro.code
     @State private var isWidgetPickerPresented = false
     @State private var showSaveError = false
-    @State private var pendingWidgetType: DashboardWidgetType?
-    @State private var widgetCreationType: DashboardWidgetType?
+    @State private var pendingWidgetEditor: WidgetEditorDestination?
+    @State private var widgetEditor: WidgetEditorDestination?
+    @State private var widgetToDelete: DashboardWidgetDefinition?
+    @State private var showDeleteConfirmation = false
 
     var body: some View {
         let library = records.compactMap(\.widget)
@@ -45,10 +47,27 @@ struct Dashboard: View {
                         ForEach(widgets) { widget in
                             card(for: widget, activity: activity)
                                 .contextMenu {
+                                    if case .custom(let definition) = widget {
+                                        Button {
+                                            widgetEditor = .edit(definition)
+                                        } label: {
+                                            Label("Edit Widget", systemImage: "pencil")
+                                        }
+                                    }
+
                                     Button {
                                         removeWidget(widget)
                                     } label: {
                                         Label("Remove from Dashboard", systemImage: "minus.circle")
+                                    }
+
+                                    if case .custom(let definition) = widget {
+                                        Button(role: .destructive) {
+                                            widgetToDelete = definition
+                                            showDeleteConfirmation = true
+                                        } label: {
+                                            Label("Delete Widget", systemImage: "trash")
+                                        }
                                     }
                                 }
                         }
@@ -80,8 +99,8 @@ struct Dashboard: View {
             }
         }
         .sheet(isPresented: $isWidgetPickerPresented, onDismiss: {
-            widgetCreationType = pendingWidgetType
-            pendingWidgetType = nil
+            widgetEditor = pendingWidgetEditor
+            pendingWidgetEditor = nil
         }) {
             let placedIDs = Set(placements.map(\.widgetID))
             AddDashboardWidgetSheet(
@@ -90,17 +109,44 @@ struct Dashboard: View {
                 currency: currency,
                 onAdd: addWidget,
                 onCreateNumeric: {
-                    pendingWidgetType = .numeric
+                    pendingWidgetEditor = .create(.numeric)
                     isWidgetPickerPresented = false
                 },
                 onCreateChart: {
-                    pendingWidgetType = .chart
+                    pendingWidgetEditor = .create(.chart)
                     isWidgetPickerPresented = false
-                }
+                },
+                onEdit: { definition in
+                    pendingWidgetEditor = .edit(definition)
+                    isWidgetPickerPresented = false
+                },
+                onDelete: deleteWidget
             )
         }
-        .navigationDestination(item: $widgetCreationType) { type in
-            WidgetCreationPage(type: type, currency: currency)
+        .navigationDestination(item: $widgetEditor) { destination in
+            switch destination {
+            case .create(let type):
+                WidgetCreationPage(type: type, currency: currency)
+            case .edit(let definition):
+                WidgetCreationPage(widget: definition, currency: currency)
+            }
+        }
+        .confirmationDialog("Delete Widget?",
+                            isPresented: $showDeleteConfirmation,
+                            titleVisibility: .visible,
+                            presenting: widgetToDelete)
+        { definition in
+            Button("Delete Widget", role: .destructive) {
+                do {
+                    try deleteWidget(definition)
+                } catch {
+                    showSaveError = true
+                }
+            }
+
+            Button("Cancel", role: .cancel) {}
+        } message: { definition in
+            Text("“\(definition.title)” will be permanently deleted from the widget library and dashboard. Your transactions will not be affected.")
         }
         .alert("Dashboard Change Failed", isPresented: $showSaveError) {
             Button("OK", role: .cancel) {}
@@ -175,6 +221,28 @@ struct Dashboard: View {
         }
     }
 
+    private func deleteWidget(_ definition: DashboardWidgetDefinition) throws {
+        let id = definition.id.uuidString
+        guard let record = records.first(where: { $0.id == id }),
+              case .custom? = record.widget
+        else { throw DashboardWidgetLibraryError.invalidWidget }
+
+        do {
+            try withAnimation {
+                try modelContext.transaction {
+                    for placement in placements where placement.widgetID == id {
+                        modelContext.delete(placement)
+                    }
+
+                    modelContext.delete(record)
+                }
+            }
+        } catch {
+            modelContext.rollback()
+            throw error
+        }
+    }
+
     private func apply(_ difference: ReorderDifference<DashboardWidget.ID, ReorderableSingleCollectionIdentifier>) {
         let sourceIDs = Set(difference.sources)
         let moved = difference.sources.compactMap { id in placements.first { $0.widgetID == id } }
@@ -203,4 +271,9 @@ struct Dashboard: View {
             showSaveError = true
         }
     }
+}
+
+private enum WidgetEditorDestination: Hashable {
+    case create(DashboardWidgetType)
+    case edit(DashboardWidgetDefinition)
 }

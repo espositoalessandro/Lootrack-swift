@@ -61,6 +61,13 @@ final class DashboardWidgetRecord {
         customDefinition = try JSONEncoder().encode(definition)
     }
 
+    func update(_ definition: DashboardWidgetDefinition) throws {
+        guard id == definition.id.uuidString, customDefinition != nil
+        else { throw DashboardWidgetLibraryError.invalidWidget }
+
+        customDefinition = try JSONEncoder().encode(definition)
+    }
+
     var widget: DashboardWidget? {
         if let builtIn = BuiltInDashboardWidget.allCases.first(where: { $0.id == id }) {
             return .builtIn(builtIn)
@@ -101,6 +108,10 @@ final class DashboardWidgetRecord {
             try context.save()
         }
     }
+}
+
+enum DashboardWidgetLibraryError: Error {
+    case invalidWidget
 }
 
 @Model

@@ -9,6 +9,12 @@ struct AddDashboardWidgetSheet: View {
     let onAdd: (DashboardWidget) -> Void
     let onCreateNumeric: () -> Void
     let onCreateChart: () -> Void
+    let onEdit: (DashboardWidgetDefinition) -> Void
+    let onDelete: (DashboardWidgetDefinition) throws -> Void
+
+    @State private var widgetToDelete: DashboardWidgetDefinition?
+    @State private var showDeleteConfirmation = false
+    @State private var showDeleteError = false
 
     private var builtIns: [BuiltInDashboardWidget] {
         let availableIDs = Set(widgets.map(\.id))
@@ -51,6 +57,20 @@ struct AddDashboardWidgetSheet: View {
                                         .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                                .contextMenu {
+                                    Button {
+                                        onEdit(widget)
+                                    } label: {
+                                        Label("Edit Widget", systemImage: "pencil")
+                                    }
+
+                                    Button(role: .destructive) {
+                                        widgetToDelete = widget
+                                        showDeleteConfirmation = true
+                                    } label: {
+                                        Label("Delete Widget", systemImage: "trash")
+                                    }
+                                }
                             }
                         }
                     }
@@ -69,6 +89,28 @@ struct AddDashboardWidgetSheet: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     createWidgetMenu
                 }
+            }
+            .confirmationDialog("Delete Widget?",
+                                isPresented: $showDeleteConfirmation,
+                                titleVisibility: .visible,
+                                presenting: widgetToDelete)
+            { definition in
+                Button("Delete Widget", role: .destructive) {
+                    do {
+                        try onDelete(definition)
+                    } catch {
+                        showDeleteError = true
+                    }
+                }
+
+                Button("Cancel", role: .cancel) {}
+            } message: { definition in
+                Text("“\(definition.title)” will be permanently deleted from the widget library and dashboard. Your transactions will not be affected.")
+            }
+            .alert("Widget Could Not Be Deleted", isPresented: $showDeleteError) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Try again.")
             }
         }
     }

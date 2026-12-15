@@ -33,6 +33,43 @@ struct WidgetValueDraft: Identifiable, Equatable {
     var minimumAmount = ""
     var maximumAmount = ""
 
+    private var originalMinimumAmount: Decimal?
+    private var originalMaximumAmount: Decimal?
+
+    init() {}
+
+    init(value: WidgetValue) {
+        name = value.name
+        aggregation = value.aggregation
+
+        let filter = value.filter
+        transactionType = filter.transactionType
+        categoryId = filter.categoryId
+        subcategoryId = filter.subcategoryId
+        tag = filter.tag ?? ""
+
+        originalMinimumAmount = filter.minimumAmount
+        originalMaximumAmount = filter.maximumAmount
+        minimumAmount = filter.minimumAmount.map { NSDecimalNumber(decimal: $0).stringValue } ?? ""
+        maximumAmount = filter.maximumAmount.map { NSDecimalNumber(decimal: $0).stringValue } ?? ""
+
+        switch filter.timeRange {
+        case .allTime: timeRange = .allTime
+        case .currentWeek: timeRange = .currentWeek
+        case .currentMonth: timeRange = .currentMonth
+        case .currentYear: timeRange = .currentYear
+        case .custom(let start, let end):
+            timeRange = .custom
+            startDate = Self.pickerDate(from: start)
+            endDate = Self.pickerDate(from: end)
+        }
+    }
+
+    private static func pickerDate(from date: Date) -> Date {
+        let components = TransactionDate.calendar.dateComponents([.year, .month, .day], from: date)
+        return Calendar.current.date(from: components) ?? date
+    }
+
     func title(categories: [Category]) -> String {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if !name.isEmpty { return name }
@@ -65,9 +102,8 @@ struct WidgetValueDraft: Identifiable, Equatable {
             return false
         }
 
-        let locale = Locale(identifier: "en_US_POSIX")
-        let minimum = currency.parseAmount(minimumAmount.replacingOccurrences(of: ",", with: "."), locale: locale)
-        let maximum = currency.parseAmount(maximumAmount.replacingOccurrences(of: ",", with: "."), locale: locale)
+        let minimum = parsedAmount(minimumAmount, original: originalMinimumAmount, currency: currency)
+        let maximum = parsedAmount(maximumAmount, original: originalMaximumAmount, currency: currency)
 
         if !minimumAmount.isEmpty, minimum == nil || (minimum ?? 0) < 0 { return false }
         if !maximumAmount.isEmpty, maximum == nil || (maximum ?? 0) < 0 { return false }
@@ -90,31 +126,56 @@ struct WidgetValueDraft: Identifiable, Equatable {
                             end: TransactionDate.canonicalizing(endDate, sourceCalendar: .current))
         }
 
-        let locale = Locale(identifier: "en_US_POSIX")
-        let minimum = currency.parseAmount(minimumAmount.replacingOccurrences(of: ",", with: "."), locale: locale)
-        let maximum = currency.parseAmount(maximumAmount.replacingOccurrences(of: ",", with: "."), locale: locale)
+        let minimum = parsedAmount(minimumAmount, original: originalMinimumAmount, currency: currency)
+        let maximum = parsedAmount(maximumAmount, original: originalMaximumAmount, currency: currency)
 
         return WidgetValue(
             name: name.trimmingCharacters(in: .whitespacesAndNewlines),
             filter: WidgetFilter(timeRange: range,
                                  transactionType: transactionType,
-                                 minimumAmount: minimum.map { currency.majorUnits(for: $0) },
-                                 maximumAmount: maximum.map { currency.majorUnits(for: $0) },
+                                 minimumAmount: minimum,
+                                 maximumAmount: maximum,
                                  categoryId: categoryId,
                                  subcategoryId: subcategoryId,
                                  tag: tag.isEmpty ? nil : tag),
             aggregation: aggregation
         )
     }
+
+    private func parsedAmount(_ text: String, original: Decimal?, currency: Currency) -> Decimal? {
+        // An existing threshold must round-trip even when the dashboard is now
+        // displaying a currency with fewer fractional digits.
+        if let original, text == NSDecimalNumber(decimal: original).stringValue {
+            return original
+        }
+
+        let locale = Locale(identifier: "en_US_POSIX")
+        return currency.parseAmount(text.replacingOccurrences(of: ",", with: "."), locale: locale)
+            .map { currency.majorUnits(for: $0) }
+    }
 }
 
 struct WidgetDraft: Equatable {
+    private let id: UUID
     var title = ""
     var grouping: WidgetGrouping = .month
     var values: [WidgetValueDraft] = []
 
     // Operators belong to the gaps between values. Reordering moves only values.
     var operations: [WidgetOperation] = []
+
+    init() {
+        id = UUID()
+    }
+
+    init(widget: DashboardWidgetDefinition) {
+        id = widget.id
+        title = widget.title
+        grouping = widget.grouping ?? .month
+        values = [WidgetValueDraft(value: widget.primaryValue)]
+            + widget.additionalValues.map { WidgetValueDraft(value: $0.value) }
+        operations = widget.additionalValues.map(\.operation)
+    }
 
     mutating func save(_ value: WidgetValueDraft) {
         if let index = values.firstIndex(where: { $0.id == value.id }) {
@@ -147,7 +208,8 @@ struct WidgetDraft: Equatable {
             WidgetTerm(operation: operation, value: value)
         }
 
-        return DashboardWidgetDefinition(title: title,
+        return DashboardWidgetDefinition(id: id,
+                                         title: title,
                                          type: type,
                                          primaryValue: primaryValue,
                                          additionalValues: additionalValues,
