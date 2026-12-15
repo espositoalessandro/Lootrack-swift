@@ -58,12 +58,18 @@ struct DashboardWidgetCard: View {
             let calendar = TransactionDate.calendar
             // The evaluator already omits empty periods. Plot their positions
             // rather than elapsed time so gaps do not take up chart space.
-            let visiblePeriodCount = 20
-            let visibleLength = Double(visiblePeriodCount)
+            let minimumVisibleLength = 20.0
             let count = Double(points.count)
-            // Center short series without spreading their bars farther apart.
-            let domainStart = -0.5 - max(0, visibleLength - count) / 2
-            let domainEnd = domainStart + max(count, visibleLength)
+            let fullLength = max(count, minimumVisibleLength)
+            let zoom = min(1, max(0, widget.chartZoom ?? 1))
+
+            // Fit shows the entire series; Wide retains the original density.
+            let visibleLength = fullLength - (fullLength - minimumVisibleLength) * zoom
+            let barWidth = 8 * minimumVisibleLength / visibleLength
+
+            // Short series already fit, so preserve their spacing at any zoom.
+            let domainStart = -0.5 - max(0, minimumVisibleLength - count) / 2
+            let domainEnd = domainStart + fullLength
             let visibleStart = domainEnd - visibleLength
 
             Chart(points.indices, id: \.self) { index in
@@ -74,7 +80,7 @@ struct DashboardWidgetCard: View {
                     BarMark(
                         x: .value("Period", position),
                         y: .value("Value", currency.majorUnits(for: point.amount)),
-                        width: .fixed(8)
+                        width: .fixed(CGFloat(barWidth))
                     )
                     .foregroundStyle(Color.accentColor)
                     .cornerRadius(2)
@@ -103,7 +109,7 @@ struct DashboardWidgetCard: View {
                 }
             }
             .chartXScale(domain: domainStart ... domainEnd, range: .plotDimension(padding: 0))
-            .chartScrollableAxes(points.count > visiblePeriodCount ? .horizontal : [])
+            .chartScrollableAxes(fullLength > visibleLength ? .horizontal : [])
             .chartXVisibleDomain(length: visibleLength)
             .chartScrollPosition(initialX: visibleStart)
             .chartXAxis {
@@ -138,6 +144,7 @@ struct DashboardWidgetCard: View {
                               first: first.date,
                               last: last.date,
                               count: points.count,
+                              visibleLength: visibleLength,
                               currencyCode: currency.code))
         } else {
             Text("No matching transactions.")
@@ -219,5 +226,6 @@ private struct ChartViewport: Hashable {
     let first: Date
     let last: Date
     let count: Int
+    let visibleLength: Double
     let currencyCode: String
 }

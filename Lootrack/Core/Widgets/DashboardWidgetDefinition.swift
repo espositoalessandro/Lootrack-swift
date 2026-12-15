@@ -98,6 +98,7 @@ nonisolated struct DashboardWidgetDefinition: Identifiable, Codable, Hashable, S
     var additionalValues: [WidgetTerm]
     var grouping: WidgetGrouping?
     var chartStyle: WidgetChartStyle?
+    var chartZoom: Double?
     
     var width: DashboardWidgetWidth {
         switch type {
@@ -116,7 +117,8 @@ nonisolated struct DashboardWidgetDefinition: Identifiable, Codable, Hashable, S
         primaryValue: WidgetValue,
         additionalValues: [WidgetTerm] = [],
         grouping: WidgetGrouping? = nil,
-        chartStyle: WidgetChartStyle? = nil
+        chartStyle: WidgetChartStyle? = nil,
+        chartZoom: Double? = nil
     ) {
         self.id = id
         self.title = title
@@ -126,6 +128,7 @@ nonisolated struct DashboardWidgetDefinition: Identifiable, Codable, Hashable, S
         self.additionalValues = additionalValues
         self.grouping = grouping
         self.chartStyle = type == .chart ? chartStyle ?? .line : nil
+        self.chartZoom = type == .chart ? chartZoom ?? 1 : nil
     }
 }
 

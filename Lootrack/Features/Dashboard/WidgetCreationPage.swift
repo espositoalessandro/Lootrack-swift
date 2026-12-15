@@ -70,6 +70,26 @@ struct WidgetCreationPage: View {
                 preview
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+
+                if type == .chart {
+                    Slider(value: $draft.chartZoom,
+                           in: 0 ... 1,
+                           step: 0.05)
+                    {
+                        Text("Chart Width")
+                    } minimumValueLabel: {
+                        Text("Fit")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } maximumValueLabel: {
+                        Text("Wide")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                }
             } header: {
                 Text("Preview")
             } footer: {
@@ -216,7 +236,8 @@ struct WidgetCreationPage: View {
             type: type,
             primaryValue: WidgetValue(),
             grouping: type == .chart ? draft.grouping : nil,
-            chartStyle: type == .chart ? draft.chartStyle : nil
+            chartStyle: type == .chart ? draft.chartStyle : nil,
+            chartZoom: type == .chart ? draft.chartZoom : nil
         )
         definition.title = title.isEmpty ? String(localized: "Untitled Widget") : title
 
