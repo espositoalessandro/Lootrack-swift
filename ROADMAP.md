@@ -16,6 +16,7 @@
 - [ ] **Add iCloud as a sync provider.** Offer iCloud alongside Google Sheets and support switching providers while preserving local records.
 - [ ] **Import and export all app data.** Export a restorable backup of transactions, categories, subcategories, tags, dashboard widgets and layout, and preferences. Verify that it restores into a fresh install and keeps transaction currencies intact.
 - [ ] **Display amounts in a chosen currency.** Prepare converted transaction amounts and dashboard totals on demand using historical reference rates. Cache prepared amounts on the device, label converted figures as estimates, and indicate when a total is partial because historical rates are missing.
+- [ ] **Account for multiple currencies in custom widgets.** Revisit how custom widget calculations interact with the dashboard currency picker and historical currency conversion. Consider adding an optional currency filter during widget creation, and decide whether it belongs to each value or to the widget as a whole. Define how values in different currencies can be combined without adding unconverted amounts.
 
 **Other features to consider**
 
