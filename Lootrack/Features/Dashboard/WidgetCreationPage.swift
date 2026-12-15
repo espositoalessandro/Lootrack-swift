@@ -178,15 +178,14 @@ struct WidgetCreationPage: View {
                 draft.save(updatedValue)
             }
         }
-        .confirmationDialog("Discard changes?",
-                            isPresented: $showDiscardConfirmation,
-                            titleVisibility: .visible)
-        {
+        .alert("Discard changes?", isPresented: $showDiscardConfirmation) {
+            Button("Keep Editing", role: .cancel) {}
+
             Button("Discard Changes", role: .destructive) {
                 dismiss()
             }
-
-            Button("Keep Editing", role: .cancel) {}
+        } message: {
+            Text("Your unsaved changes will be lost.")
         }
         .alert("Widget Could Not Be Saved", isPresented: $showSaveError) {
             Button("OK", role: .cancel) {}
