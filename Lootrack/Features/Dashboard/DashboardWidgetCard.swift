@@ -58,17 +58,19 @@ struct DashboardWidgetCard: View {
             let calendar = TransactionDate.calendar
             // The evaluator already omits empty periods. Plot their positions
             // rather than elapsed time so gaps do not take up chart space.
-            let minimumVisibleLength = 20.0
+            let wideVisibleLength = 20.0
             let count = Double(points.count)
-            let fullLength = max(count, minimumVisibleLength)
             let zoom = min(1, max(0, widget.chartZoom ?? 1))
 
-            // Fit shows the entire series; Wide retains the original density.
-            let visibleLength = fullLength - (fullLength - minimumVisibleLength) * zoom
-            let barWidth = 8 * minimumVisibleLength / visibleLength
+            // Fit uses exactly the populated groups, even for short series.
+            // Wide preserves the original twenty-slot viewport.
+            let visibleLength = count + (wideVisibleLength - count) * zoom
+            let fullLength = max(count, visibleLength)
+            let barWidth = min(8, 8 * wideVisibleLength / visibleLength)
 
-            // Short series already fit, so preserve their spacing at any zoom.
-            let domainStart = -0.5 - max(0, minimumVisibleLength - count) / 2
+            // Extra space is only needed when the selected density exceeds
+            // the number of groups. Keep those short series centered.
+            let domainStart = -0.5 - (fullLength - count) / 2
             let domainEnd = domainStart + fullLength
             let visibleStart = domainEnd - visibleLength
 
