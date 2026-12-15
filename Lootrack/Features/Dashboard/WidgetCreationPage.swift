@@ -16,8 +16,7 @@ struct WidgetCreationPage: View {
     let currency: Currency
 
     private let existingWidget: DashboardWidgetDefinition?
-    private let initialDraft: WidgetDraft
-
+    @State private var initialDraft: WidgetDraft
     @State private var draft: WidgetDraft
     @State private var editingValue: WidgetValueDraft?
     @State private var showDiscardConfirmation = false
@@ -35,7 +34,7 @@ struct WidgetCreationPage: View {
         self.type = type
         self.currency = currency
         existingWidget = nil
-        initialDraft = draft
+        _initialDraft = State(initialValue: draft)
         _draft = State(initialValue: draft)
     }
 
@@ -44,7 +43,7 @@ struct WidgetCreationPage: View {
         type = widget.type
         self.currency = currency
         existingWidget = widget
-        initialDraft = draft
+        _initialDraft = State(initialValue: draft)
         _draft = State(initialValue: draft)
     }
 
