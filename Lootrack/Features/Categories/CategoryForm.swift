@@ -22,9 +22,12 @@ struct CategoryForm: View {
 
     var body: some View {
         Form {
-            Section("Category") {
+            Section {
                 TextField("Name",
                           text: $draft.name)
+                    .font(.title3)
+                    .padding(.vertical, 4)
+                    .listRowBackground(TransactionTypeRowBackground(type: draft.type, position: .top))
 
                 Picker("Type",
                        selection: $draft.type)
@@ -37,18 +40,37 @@ struct CategoryForm: View {
                 }
                 .pickerStyle(.segmented)
                 .disabled(typeDisabled)
+                .listRowBackground(TransactionTypeRowBackground(type: draft.type, position: .middle))
 
-                TextField("Note",
+                TextField("Description",
                           text: $draft.note,
                           axis: .vertical)
                     .lineLimit(2 ... 5)
+                    .listRowBackground(TransactionTypeRowBackground(type: draft.type, position: .bottom))
             }
 
             if let subcategories {
                 Section {
                     ForEach(subcategories) { $subcategory in
-                        TextField("Subcategory",
-                                  text: $subcategory.name)
+                        let subcategoryId = subcategory.id
+
+                        HStack {
+                            TextField("Subcategory", text: $subcategory.name)
+
+                            Button(role: .destructive) {
+                                subcategories.wrappedValue.removeAll { $0.id == subcategoryId }
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .imageScale(.small)
+                                    .foregroundStyle(.secondary)
+                                    .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Remove subcategory")
+                            .accessibilityValue(Text(verbatim: subcategory.name))
+                        }
+                        .listRowInsets(.vertical, 0)
                     }
                     .onDelete { offsets in
                         subcategories

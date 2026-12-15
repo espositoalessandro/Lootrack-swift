@@ -35,6 +35,8 @@ struct TransactionForm: View {
     @FocusState
     private var focusedField: TransactionFormField?
 
+    @State private var editingCategory: Category?
+
     // MARK: - AI Selectors
 
     @State
@@ -126,6 +128,10 @@ struct TransactionForm: View {
         }
     }
 
+    private var selectedSubcategory: Subcategory? {
+        matchingSubcategories.first { $0.id == draft.subcategoryId }
+    }
+
     // MARK: - Picker Bindings
 
     private var categorySelection: Binding<UUID?> {
@@ -179,7 +185,7 @@ struct TransactionForm: View {
                 Section {
                     TransactionAmountInput(draft: $draft,
                                            focus: $focusedField)
-                        .listRowBackground(tintedRowBackground(from: 0.3, to: 0.1))
+                        .listRowBackground(TransactionTypeRowBackground(type: draft.type, position: .top))
                         .listRowInsets(.bottom, 2)
                         .listRowSeparator(.hidden,
                                           edges: .bottom)
@@ -191,7 +197,7 @@ struct TransactionForm: View {
                         .onChange(of: draft.note) {
                             descriptionDidChange()
                         }
-                        .listRowBackground(tintedRowBackground(from: 0.1, to: 0.01))
+                        .listRowBackground(TransactionTypeRowBackground(type: draft.type, position: .middle))
 
                     Picker("Type",
                            selection: $draft.type)
@@ -206,7 +212,7 @@ struct TransactionForm: View {
                     .onChange(of: draft.type) {
                         transactionTypeDidChange()
                     }
-                    .listRowBackground(tintedRowBackground(from: 0.01, to: 0))
+                    .listRowBackground(TransactionTypeRowBackground(type: draft.type, position: .bottom))
 
                     HStack(spacing: 10) {
                         categoryPicker
@@ -268,20 +274,21 @@ struct TransactionForm: View {
             }
             .sharedBackgroundVisibility(.hidden)
         }
+        .sheet(item: $editingCategory, onDismiss: {
+            if draft.categoryId != nil, selectedCategory?.type != draft.type {
+                setCategory(nil, origin: .none)
+            }
+        }) { category in
+            EditCategoryView(category: category)
+        }
+        .onChange(of: selectedSubcategory?.id) { previousID, currentID in
+            if let subcategoryId = draft.subcategoryId, previousID == subcategoryId, currentID == nil {
+                setSubcategory(nil, origin: .none)
+            }
+        }
         .onDisappear {
             cancelAllAISelection()
         }
-    }
-
-    private func tintedRowBackground(from topOpacity: Double, to bottomOpacity: Double) -> some View {
-        let tint = draft.type == .income ? Color.green : Color.red
-
-        return Color(uiColor: .secondarySystemGroupedBackground)
-            .overlay {
-                LinearGradient(colors: [tint.opacity(topOpacity), tint.opacity(bottomOpacity)],
-                               startPoint: .top,
-                               endPoint: .bottom)
-            }
     }
 
     // MARK: - Category Picker
@@ -289,71 +296,67 @@ struct TransactionForm: View {
     private var categoryPicker: some View {
         categoryMenu("Category",
                      selectedName: selectedCategory?.name,
-                     isSelecting: isSelectingCategoryWithAI,
-                     selection: categorySelection) {
-            Text("Uncategorized")
-                .tag(UUID?.none)
+                     isSelecting: isSelectingCategoryWithAI) {
+            Picker("Category", selection: categorySelection) {
+                Text("Uncategorized")
+                    .tag(UUID?.none)
 
-            ForEach(matchingCategories) { category in
-                HStack(spacing: 5) {
-                    Text(category.name)
+                ForEach(matchingCategories) { category in
+                    HStack(spacing: 5) {
+                        Text(category.name)
 
-                    if categorySelectionOrigin
-                        == .ai,
-                        draft.categoryId
-                        == category.id
-                    {
-                        Image(systemName:
-                            "sparkles")
+                        if categorySelectionOrigin == .ai, draft.categoryId == category.id {
+                            Image(systemName: "sparkles")
+                        }
                     }
+                    .tag(Optional(category.id))
                 }
-                .tag(Optional(category.id))
             }
+            .pickerStyle(.inline)
         }
     }
 
     // MARK: - Subcategory Picker
 
     private var subcategoryPicker: some View {
-        let selectedName = matchingSubcategories.first { $0.id == draft.subcategoryId }?.name
+        categoryMenu("Subcategory",
+                     selectedName: selectedSubcategory?.name,
+                     isSelecting: isSelectingSubcategoryWithAI) {
+            Picker("Subcategory", selection: subcategorySelection) {
+                Text("None")
+                    .tag(UUID?.none)
 
-        return categoryMenu("Subcategory",
-                            selectedName: selectedName,
-                            isSelecting: isSelectingSubcategoryWithAI,
-                            selection: subcategorySelection) {
-            Text("None")
-                .tag(UUID?.none)
+                ForEach(matchingSubcategories) { subcategory in
+                    HStack(spacing: 5) {
+                        Text(subcategory.name)
 
-            ForEach(matchingSubcategories) { subcategory in
-                HStack(spacing: 5) {
-                    Text(subcategory.name)
-
-                    if subcategorySelectionOrigin
-                        == .ai,
-                        draft.subcategoryId
-                        == subcategory.id
-                    {
-                        Image(systemName:
-                            "sparkles")
+                        if subcategorySelectionOrigin == .ai, draft.subcategoryId == subcategory.id {
+                            Image(systemName: "sparkles")
+                        }
                     }
+                    .tag(Optional(subcategory.id))
                 }
-                .tag(Optional(subcategory.id))
+            }
+            .pickerStyle(.inline)
+
+            Divider()
+
+            Button("New subcategory", systemImage: "plus") {
+                cancelAllAISelection()
+                focusedField = nil
+                editingCategory = selectedCategory
             }
         }
-        .disabled(draft.categoryId == nil)
+        .disabled(selectedCategory == nil)
     }
 
-    private func categoryMenu<Options: View>(_ placeholder: LocalizedStringKey,
+    private func categoryMenu<Content: View>(_ placeholder: LocalizedStringKey,
                                              selectedName: String?,
                                              isSelecting: Bool,
-                                             selection: Binding<UUID?>,
-                                             @ViewBuilder options: () -> Options) -> some View {
+                                             @ViewBuilder content: () -> Content) -> some View {
         let title = selectedName.map { Text(verbatim: $0) } ?? Text(placeholder)
 
-        return Menu {
-            Picker(placeholder, selection: selection, content: options)
-                .pickerStyle(.inline)
-        } label: {
+        return Menu(content: content) {
             HStack(spacing: 6) {
                 title
                     .foregroundStyle(selectedName == nil ? .secondary : .primary)
