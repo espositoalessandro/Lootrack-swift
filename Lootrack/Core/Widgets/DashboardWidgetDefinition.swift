@@ -5,6 +5,11 @@ nonisolated enum DashboardWidgetType: String, Codable, CaseIterable, Hashable, S
     case chart
 }
 
+nonisolated enum WidgetChartStyle: String, Codable, CaseIterable, Hashable, Sendable {
+    case line
+    case candlesticks
+}
+
 nonisolated enum DashboardWidgetWidth: Int, Codable, Hashable, Sendable {
     case single = 1
     case full = 2
@@ -92,6 +97,7 @@ nonisolated struct DashboardWidgetDefinition: Identifiable, Codable, Hashable, S
     var primaryValue: WidgetValue
     var additionalValues: [WidgetTerm]
     var grouping: WidgetGrouping?
+    var chartStyle: WidgetChartStyle?
     
     var width: DashboardWidgetWidth {
         switch type {
@@ -109,7 +115,8 @@ nonisolated struct DashboardWidgetDefinition: Identifiable, Codable, Hashable, S
         type: DashboardWidgetType,
         primaryValue: WidgetValue,
         additionalValues: [WidgetTerm] = [],
-        grouping: WidgetGrouping? = nil
+        grouping: WidgetGrouping? = nil,
+        chartStyle: WidgetChartStyle? = nil
     ) {
         self.id = id
         self.title = title
@@ -118,6 +125,7 @@ nonisolated struct DashboardWidgetDefinition: Identifiable, Codable, Hashable, S
         self.primaryValue = primaryValue
         self.additionalValues = additionalValues
         self.grouping = grouping
+        self.chartStyle = type == .chart ? chartStyle ?? .line : nil
     }
 }
 

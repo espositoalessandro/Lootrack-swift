@@ -52,13 +52,25 @@ struct DashboardWidgetCard: View {
                 .monospacedDigit()
             
             Chart(points) { point in
-                LineMark(
-                    x: .value("Period", point.date),
-                    y: .value("Value", currency.majorUnits(for: point.amount))
-                )
-                .foregroundStyle(Color.accentColor)
-                .interpolationMethod(.catmullRom)
-                .accessibilityValue(Text(settings.formattedAmount(point.amount, currency: currency)))
+                switch widget.chartStyle ?? .line {
+                case .candlesticks:
+                    BarMark(
+                        x: .value("Period", point.date, unit: chartUnit, calendar: TransactionDate.calendar),
+                        y: .value("Value", currency.majorUnits(for: point.amount))
+                    )
+                    .foregroundStyle(Color.accentColor)
+                    .cornerRadius(3)
+                    .accessibilityValue(Text(settings.formattedAmount(point.amount, currency: currency)))
+
+                case .line:
+                    LineMark(
+                        x: .value("Period", point.date),
+                        y: .value("Value", currency.majorUnits(for: point.amount))
+                    )
+                    .foregroundStyle(Color.accentColor)
+                    .interpolationMethod(.catmullRom)
+                    .accessibilityValue(Text(settings.formattedAmount(point.amount, currency: currency)))
+                }
             }
             .chartXAxis(.hidden)
             .chartYAxis(.hidden)
@@ -68,6 +80,15 @@ struct DashboardWidgetCard: View {
         }
     }
     
+    private var chartUnit: Calendar.Component {
+        switch widget.grouping ?? .month {
+        case .day: .day
+        case .week: .weekOfYear
+        case .month: .month
+        case .year: .year
+        }
+    }
+
     private var minimumHeight: CGFloat {
         switch widget.type {
         case .numeric:

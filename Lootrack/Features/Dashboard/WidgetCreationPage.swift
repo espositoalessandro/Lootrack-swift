@@ -83,6 +83,17 @@ struct WidgetCreationPage: View {
                     .lineLimit(2 ... 5)
 
                 if type == .chart {
+                    Picker("Chart Style",
+                           selection: $draft.chartStyle)
+                    {
+                        Text("Candlesticks")
+                            .tag(WidgetChartStyle.candlesticks)
+
+                        Text("Line")
+                            .tag(WidgetChartStyle.line)
+                    }
+                    .pickerStyle(.segmented)
+
                     Picker("Group By", selection: $draft.grouping) {
                         ForEach(WidgetGrouping.allCases, id: \.self) { grouping in
                             Text(grouping.rawValue.capitalized)
@@ -204,7 +215,8 @@ struct WidgetCreationPage: View {
             description: draft.trimmedDescription,
             type: type,
             primaryValue: WidgetValue(),
-            grouping: type == .chart ? draft.grouping : nil
+            grouping: type == .chart ? draft.grouping : nil,
+            chartStyle: type == .chart ? draft.chartStyle : nil
         )
         definition.title = title.isEmpty ? String(localized: "Untitled Widget") : title
 

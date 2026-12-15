@@ -160,6 +160,7 @@ struct WidgetDraft: Equatable {
     var title = ""
     var description = ""
     var grouping: WidgetGrouping = .month
+    var chartStyle: WidgetChartStyle = .line
     var values: [WidgetValueDraft] = []
 
     // Operators belong to the gaps between values. Reordering moves only values.
@@ -174,6 +175,7 @@ struct WidgetDraft: Equatable {
         title = widget.title
         description = widget.description ?? ""
         grouping = widget.grouping ?? .month
+        chartStyle = widget.chartStyle ?? .line
         values = [WidgetValueDraft(value: widget.primaryValue)]
             + widget.additionalValues.map { WidgetValueDraft(value: $0.value) }
         operations = widget.additionalValues.map(\.operation)
@@ -221,6 +223,7 @@ struct WidgetDraft: Equatable {
                                          type: type,
                                          primaryValue: primaryValue,
                                          additionalValues: additionalValues,
-                                         grouping: type == .chart ? grouping : nil)
+                                         grouping: type == .chart ? grouping : nil,
+                                         chartStyle: type == .chart ? chartStyle : nil)
     }
 }
