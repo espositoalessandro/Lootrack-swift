@@ -10,6 +10,7 @@ struct WidgetCreationPage: View {
     @State private var editingValue: WidgetValueDraft?
     @State private var showDiscardConfirmation = false
     @State private var showSaveConfirmation = false
+    @State private var targetedValueID: UUID?
 
     private var canSave: Bool {
         !draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !draft.values.isEmpty
@@ -41,14 +42,24 @@ struct WidgetCreationPage: View {
             }
 
             Section {
-                ForEach(draft.values) { value in
+                ForEach(draft.values.indices, id: \.self) { index in
+                    if index > 0 {
+                        operationRow(at: index - 1)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                    }
+
+                    let value = draft.values[index]
+
                     valueRow(value)
-                }
-                .onMove { offsets, destination in
-                    draft.values.move(fromOffsets: offsets, toOffset: destination)
-                }
-                .onDelete { offsets in
-                    draft.remove(at: offsets)
+                        .id(value.id)
+                        .swipeActions {
+                            Button(role: .destructive) {
+                                removeValue(value.id)
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                        }
                 }
 
                 Button {
@@ -59,7 +70,7 @@ struct WidgetCreationPage: View {
             } header: {
                 Text("Values")
             } footer: {
-                Text("Add or subtract values to calculate the widget. Use Edit to rearrange them.")
+                Text("Drag values to rearrange them. Operators stay in place.")
             }
         }
         .navigationTitle(type == .numeric ? Text("New Numeric Widget") : Text("New Chart Widget"))
@@ -75,11 +86,6 @@ struct WidgetCreationPage: View {
                         showDiscardConfirmation = true
                     }
                 }
-            }
-
-            ToolbarItem(placement: .topBarTrailing) {
-                EditButton()
-                    .disabled(draft.values.isEmpty)
             }
 
             ToolbarItem(placement: .confirmationAction) {
@@ -131,20 +137,20 @@ struct WidgetCreationPage: View {
         }
     }
 
-    private func valueRow(_ value: WidgetValueDraft) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let index = draft.values.firstIndex(where: { $0.id == value.id }),
-               index > 0
-            {
-                Picker("Operation", selection: operationBinding(for: value.id)) {
-                    Text("+").tag(WidgetOperation.add)
-                    Text("−").tag(WidgetOperation.subtract)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .accessibilityLabel("Operation")
-            }
+    private func operationRow(at index: Int) -> some View {
+        Picker("Operation", selection: $draft.operations[index]) {
+            Text("+").tag(WidgetOperation.add)
+            Text("−").tag(WidgetOperation.subtract)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .accessibilityLabel("Operation")
+        .frame(width: 100)
+        .frame(maxWidth: .infinity)
+    }
 
+    private func valueRow(_ value: WidgetValueDraft) -> some View {
+        HStack(spacing: 12) {
             Button {
                 editingValue = value
             } label: {
@@ -167,22 +173,82 @@ struct WidgetCreationPage: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+
+            Image(systemName: "line.3.horizontal")
+                .foregroundStyle(.secondary)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+                .draggable(value.id.uuidString)
+                .accessibilityLabel("Reorder value")
+        }
+        .contentShape(Rectangle())
+        .background {
+            if targetedValueID == value.id {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color.accentColor.opacity(0.12))
+            }
+        }
+        .dropDestination(for: String.self) { items, _ in
+            guard let item = items.first,
+                  let sourceID = UUID(uuidString: item)
+            else { return false }
+
+            return moveValue(sourceID, to: value.id)
+        } isTargeted: { isTargeted in
+            if isTargeted {
+                targetedValueID = value.id
+            } else if targetedValueID == value.id {
+                targetedValueID = nil
+            }
+        }
+        .contextMenu {
+            let index = draft.values.firstIndex(where: { $0.id == value.id })
+
+            if let index, index > 0 {
+                Button {
+                    _ = moveValue(value.id, to: draft.values[index - 1].id)
+                } label: {
+                    Label("Move Up", systemImage: "arrow.up")
+                }
+            }
+
+            if let index, index + 1 < draft.values.count {
+                Button {
+                    _ = moveValue(value.id, to: draft.values[index + 1].id)
+                } label: {
+                    Label("Move Down", systemImage: "arrow.down")
+                }
+            }
+
+            Button(role: .destructive) {
+                removeValue(value.id)
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
         }
     }
 
-    private func operationBinding(for id: UUID) -> Binding<WidgetOperation> {
-        Binding {
-            guard let index = draft.values.firstIndex(where: { $0.id == id }),
-                  index > 0
-            else { return .add }
+    @discardableResult
+    private func moveValue(_ sourceID: UUID, to targetID: UUID) -> Bool {
+        guard let source = draft.values.firstIndex(where: { $0.id == sourceID }),
+              let target = draft.values.firstIndex(where: { $0.id == targetID }),
+              source != target
+        else { return false }
 
-            return draft.operations[index - 1]
-        } set: { operation in
-            guard let index = draft.values.firstIndex(where: { $0.id == id }),
-                  index > 0
-            else { return }
+        withAnimation {
+            let value = draft.values.remove(at: source)
+            draft.values.insert(value, at: target)
+        }
 
-            draft.operations[index - 1] = operation
+        return true
+    }
+
+    private func removeValue(_ id: UUID) {
+        guard let index = draft.values.firstIndex(where: { $0.id == id })
+        else { return }
+
+        withAnimation {
+            draft.remove(at: IndexSet(integer: index))
         }
     }
 }
