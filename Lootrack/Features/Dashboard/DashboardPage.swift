@@ -15,6 +15,8 @@ struct Dashboard: View {
     @State private var selectedCurrencyCode = Currency.euro.code
     @State private var isWidgetPickerPresented = false
     @State private var showSaveError = false
+    @State private var pendingWidgetType: DashboardWidgetType?
+    @State private var widgetCreationType: DashboardWidgetType?
 
     var body: some View {
         let library = records.compactMap(\.widget)
@@ -77,7 +79,10 @@ struct Dashboard: View {
                 today = TransactionDate.today()
             }
         }
-        .sheet(isPresented: $isWidgetPickerPresented) {
+        .sheet(isPresented: $isWidgetPickerPresented, onDismiss: {
+            widgetCreationType = pendingWidgetType
+            pendingWidgetType = nil
+        }) {
             let placedIDs = Set(placements.map(\.widgetID))
             AddDashboardWidgetSheet(
                 widgets: library.filter { !placedIDs.contains($0.id) },
@@ -85,12 +90,17 @@ struct Dashboard: View {
                 currency: currency,
                 onAdd: addWidget,
                 onCreateNumeric: {
-                    createWidget(.numericPlaceholder(index: nextCustomWidgetIndex))
+                    pendingWidgetType = .numeric
+                    isWidgetPickerPresented = false
                 },
                 onCreateChart: {
-                    createWidget(.chartPlaceholder(index: nextCustomWidgetIndex))
+                    pendingWidgetType = .chart
+                    isWidgetPickerPresented = false
                 }
             )
+        }
+        .navigationDestination(item: $widgetCreationType) { type in
+            WidgetCreationPage(type: type, currency: currency)
         }
         .alert("Dashboard Change Failed", isPresented: $showSaveError) {
             Button("OK", role: .cancel) {}
@@ -133,13 +143,6 @@ struct Dashboard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var nextCustomWidgetIndex: Int {
-        records.count { record in
-            if case .custom? = record.widget { return true }
-            return false
-        } + 1
-    }
-
     @ViewBuilder
     private func card(for widget: DashboardWidget, activity: DashboardActivity) -> some View {
         switch widget {
@@ -169,15 +172,6 @@ struct Dashboard: View {
         withAnimation {
             modelContext.delete(placement)
             saveChanges()
-        }
-    }
-
-    private func createWidget(_ definition: DashboardWidgetDefinition) {
-        do {
-            modelContext.insert(try DashboardWidgetRecord(definition))
-            saveChanges()
-        } catch {
-            showSaveError = true
         }
     }
 
