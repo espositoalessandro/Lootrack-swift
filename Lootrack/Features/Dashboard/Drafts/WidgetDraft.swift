@@ -161,7 +161,11 @@ struct WidgetDraft: Equatable {
     var description = ""
     var grouping: WidgetGrouping = .month
     var chartStyle: WidgetChartStyle = .line
-    var chartZoom = 1.0
+    private var selectedChartZoom: Double?
+    var chartZoom: Double {
+        get { selectedChartZoom ?? chartStyle.defaultZoom }
+        set { selectedChartZoom = newValue }
+    }
     var values: [WidgetValueDraft] = []
 
     // Operators belong to the gaps between values. Reordering moves only values.
@@ -177,7 +181,7 @@ struct WidgetDraft: Equatable {
         description = widget.description ?? ""
         grouping = widget.grouping ?? .month
         chartStyle = widget.chartStyle ?? .line
-        chartZoom = min(1, max(0, widget.chartZoom ?? 1))
+        selectedChartZoom = widget.chartZoom.map { min(1, max(0, $0)) }
         values = [WidgetValueDraft(value: widget.primaryValue)]
             + widget.additionalValues.map { WidgetValueDraft(value: $0.value) }
         operations = widget.additionalValues.map(\.operation)

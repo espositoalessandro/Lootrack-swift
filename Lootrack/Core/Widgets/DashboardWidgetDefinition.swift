@@ -8,6 +8,8 @@ nonisolated enum DashboardWidgetType: String, Codable, CaseIterable, Hashable, S
 nonisolated enum WidgetChartStyle: String, Codable, CaseIterable, Hashable, Sendable {
     case line
     case candlesticks
+
+    var defaultZoom: Double { self == .candlesticks ? 0 : 1 }
 }
 
 nonisolated enum DashboardWidgetWidth: Int, Codable, Hashable, Sendable {
@@ -128,7 +130,7 @@ nonisolated struct DashboardWidgetDefinition: Identifiable, Codable, Hashable, S
         self.additionalValues = additionalValues
         self.grouping = grouping
         self.chartStyle = type == .chart ? chartStyle ?? .line : nil
-        self.chartZoom = type == .chart ? chartZoom ?? 1 : nil
+        self.chartZoom = self.chartStyle.map { chartZoom ?? $0.defaultZoom }
     }
 }
 

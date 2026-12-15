@@ -55,14 +55,16 @@ nonisolated struct WidgetValueEvaluator {
             return amounts.reduce(0, +)
             
         case .mean:
-            return Int((Double(amounts.reduce(0, +)) / Double(amounts.count)).rounded())
+            let sum = amounts.reduce(Int128.zero) { $0 + Int128($1) }
+            return roundedAverage(sum: sum, count: amounts.count)
             
         case .median:
             let sortedAmounts = amounts.sorted()
             let middle = sortedAmounts.count / 2
             
             if sortedAmounts.count.isMultiple(of: 2) {
-                return Int(((Double(sortedAmounts[middle - 1]) + Double(sortedAmounts[middle])) / 2).rounded())
+                let sum = Int128(sortedAmounts[middle - 1]) + Int128(sortedAmounts[middle])
+                return roundedAverage(sum: sum, count: 2)
             }
             
             return sortedAmounts[middle]
@@ -73,6 +75,13 @@ nonisolated struct WidgetValueEvaluator {
         case .maximum:
             return amounts.max() ?? 0
         }
+    }
+
+    private func roundedAverage(sum: Int128, count: Int) -> Int {
+        // Integer division truncates toward zero. Offset by half the divisor to round ties away from zero.
+        let divisor = Int128(count)
+        let half = divisor / 2
+        return Int((sum < 0 ? sum - half : sum + half) / divisor)
     }
     
     private func contains(_ date: Date, in range: WidgetTimeRange, calendar: Calendar, now: Date) -> Bool {

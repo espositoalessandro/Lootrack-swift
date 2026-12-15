@@ -6,6 +6,7 @@ struct DashboardWidgetCard: View {
     private var settings
 
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     let widget: DashboardWidgetDefinition
     let result: DashboardWidgetResult
@@ -60,13 +61,13 @@ struct DashboardWidgetCard: View {
             // rather than elapsed time so gaps do not take up chart space.
             let wideVisibleLength = 20.0
             let count = Double(points.count)
-            let zoom = min(1, max(0, widget.chartZoom ?? 1))
+            let style = widget.chartStyle ?? .line
+            let zoom = min(1, max(0, widget.chartZoom ?? style.defaultZoom))
 
             // Fit uses exactly the populated groups, even for short series.
             // Wide preserves the original twenty-slot viewport.
             let visibleLength = count + (wideVisibleLength - count) * zoom
             let fullLength = max(count, visibleLength)
-            let barWidth = min(8, 8 * wideVisibleLength / visibleLength)
 
             // Extra space is only needed when the selected density exceeds
             // the number of groups. Keep those short series centered.
@@ -77,12 +78,16 @@ struct DashboardWidgetCard: View {
             Chart(points.indices, id: \.self) { index in
                 let point = points[index]
                 let position = Double(index)
-                switch widget.chartStyle ?? .line {
+                switch style {
                 case .candlesticks:
-                    BarMark(
-                        x: .value("Period", position),
-                        y: .value("Value", currency.majorUnits(for: point.amount)),
-                        width: .fixed(CGFloat(barWidth))
+                    // Each period occupies one x-axis unit. Leave a small gap between marks.
+                    let halfWidth = 0.47 - 0.04 * zoom
+                    let amount = currency.majorUnits(for: point.amount)
+                    RectangleMark(
+                        xStart: .value("Period", position - halfWidth),
+                        xEnd: .value("Period", position + halfWidth),
+                        yStart: .value("Value", min(0, amount)),
+                        yEnd: .value("Value", max(0, amount))
                     )
                     .foregroundStyle(Color.accentColor)
                     .cornerRadius(2)
@@ -115,29 +120,35 @@ struct DashboardWidgetCard: View {
             .chartXVisibleDomain(length: visibleLength)
             .chartScrollPosition(initialX: visibleStart)
             .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: 5)) {
-                    // Reserve space for the labels drawn by the chart overlay.
-                    AxisValueLabel {
-                        Color.clear
-                            .frame(width: 1, height: 18)
-                            .accessibilityHidden(true)
+                AxisMarks(preset: .aligned, values: points.indices.map(Double.init)) { value in
+                    if let position = value.as(Double.self), let index = Int(exactly: position), points.indices.contains(index) {
+                        let isFirst = index == points.startIndex
+                        let isEndpoint = isFirst || index == points.count - 1
+                        let edgeDistance = min(position - domainStart, domainEnd - position)
+                        // Shift end labels inward only as far as the visible space requires.
+                        let anchorInset = min(0.5, edgeDistance / visibleLength * 6)
+                        let anchorX = isEndpoint ? (isFirst ? anchorInset : 1 - anchorInset) : 0.5
+
+                        AxisValueLabel(
+                            centered: false,
+                            anchor: UnitPoint(x: anchorX, y: 0),
+                            collisionResolution: .greedy(priority: isEndpoint ? 1 : 0, minimumSpacing: 4),
+                            offsetsMarks: false
+                        ) {
+                            Text(points[index].date, format: axisDateFormat)
+                        }
                     }
                 }
             }
             .chartYAxis {
-                AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) {
+                AxisMarks(position: .leading,
+                          values: .automatic(desiredCount: dynamicTypeSize.isAccessibilitySize ? 3 : 6))
+                {
                     AxisGridLine()
                     AxisValueLabel(format: Decimal.FormatStyle.Currency(code: currency.code)
                         .precision(.fractionLength(0 ... currency.fractionDigits))
                         .locale(settings.resolvedLocale))
                 }
-            }
-            .chartOverlay { proxy in
-                GeometryReader { geometry in
-                    periodLabels(points, using: proxy, geometry: geometry, visibleLength: visibleLength)
-                }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
             }
             .environment(\.calendar, calendar)
             .environment(\.timeZone, calendar.timeZone)
@@ -153,45 +164,6 @@ struct DashboardWidgetCard: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 146, alignment: .leading)
-        }
-    }
-
-    @ViewBuilder
-    private func periodLabels(_ points: [DashboardWidgetChartPoint],
-                              using proxy: ChartProxy,
-                              geometry: GeometryProxy,
-                              visibleLength: Double) -> some View
-    {
-        if let plotFrame = proxy.plotFrame {
-            let plot = geometry[plotFrame]
-            let viewport = geometry[proxy.plotContainerFrame ?? plotFrame]
-            let labelWidth: CGFloat = 58
-            let labelHeight: CGFloat = 18
-            let slotWidth = max(1, viewport.width / CGFloat(visibleLength))
-            let stride = max(1, Int(ceil(labelWidth / slotWidth)))
-
-            ZStack(alignment: .topLeading) {
-                ForEach(points.indices.filter { (points.count - 1 - $0).isMultiple(of: stride) },
-                        id: \.self)
-                { index in
-                    if let position = proxy.position(forX: Double(index)) {
-                        let x = plot.minX + position - viewport.minX
-
-                        if x >= labelWidth / 2, x <= viewport.width - labelWidth / 2 {
-                            Text(points[index].date, format: axisDateFormat)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                                .frame(width: labelWidth, height: labelHeight, alignment: .center)
-                                .position(x: x, y: labelHeight / 2)
-                        }
-                    }
-                }
-            }
-            .frame(width: viewport.width, height: labelHeight, alignment: .topLeading)
-            .clipped()
-            .position(x: viewport.midX, y: plot.maxY + labelHeight / 2 + 2)
         }
     }
 
