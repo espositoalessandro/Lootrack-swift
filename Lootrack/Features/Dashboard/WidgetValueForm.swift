@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 struct WidgetValueForm: View {
@@ -6,7 +7,20 @@ struct WidgetValueForm: View {
     let currency: Currency
     let onSave: (WidgetValueDraft) -> Void
 
+    @Query(CategoryQueries.activeByName) private var categories: [Category]
+    @Query(SubcategoryQueries.activeByName) private var subcategories: [Subcategory]
+    @Query(TagQueries.byName) private var tags: [Tag]
+
     @State private var draft: WidgetValueDraft
+
+    private var matchingCategories: [Category] {
+        categories.filter { draft.transactionType == nil || $0.type == draft.transactionType }
+    }
+
+    private var matchingSubcategories: [Subcategory] {
+        guard let categoryId = draft.categoryId else { return [] }
+        return subcategories.filter { $0.categoryId == categoryId }
+    }
 
     init(value: WidgetValueDraft,
          currency: Currency,
@@ -50,26 +64,45 @@ struct WidgetValueForm: View {
                         Text("Expense").tag(TransactionType.expense as TransactionType?)
                     }
 
-                    Picker("Category", selection: $draft.category) {
-                        Text("Any").tag("")
+                    Picker("Category", selection: $draft.categoryId) {
+                        Text("Any").tag(nil as UUID?)
 
-                        ForEach(draft.categories, id: \.self) { category in
-                            Text(category).tag(category)
+                        if let categoryId = draft.categoryId,
+                           !matchingCategories.contains(where: { $0.id == categoryId })
+                        {
+                            Text("Unavailable Category").tag(Optional(categoryId))
+                        }
+
+                        ForEach(matchingCategories, id: \.id) { category in
+                            Text(category.name).tag(Optional(category.id))
                         }
                     }
 
-                    Picker("Subcategory", selection: $draft.subcategory) {
-                        Text("Any").tag("")
+                    Picker("Subcategory", selection: $draft.subcategoryId) {
+                        Text("Any").tag(nil as UUID?)
 
-                        ForEach(draft.subcategories, id: \.self) { subcategory in
-                            Text(subcategory).tag(subcategory)
+                        if let subcategoryId = draft.subcategoryId,
+                           !matchingSubcategories.contains(where: { $0.id == subcategoryId })
+                        {
+                            Text("Unavailable Subcategory").tag(Optional(subcategoryId))
+                        }
+
+                        ForEach(matchingSubcategories, id: \.id) { subcategory in
+                            Text(subcategory.name).tag(Optional(subcategory.id))
                         }
                     }
-                    .disabled(draft.category.isEmpty)
+                    .disabled(draft.categoryId == nil)
 
-                    LabeledContent("Tag") {
-                        TextField("Any", text: $draft.tag)
-                            .multilineTextAlignment(.trailing)
+                    Picker("Tag", selection: $draft.tag) {
+                        Text("Any").tag("")
+
+                        if !draft.tag.isEmpty, !tags.contains(where: { $0.name == draft.tag }) {
+                            Text(draft.tag).tag(draft.tag)
+                        }
+
+                        ForEach(tags, id: \.name) { tag in
+                            Text(tag.name).tag(tag.name)
+                        }
                     }
 
                     amountField("Minimum Amount", text: $draft.minimumAmount)
@@ -77,7 +110,7 @@ struct WidgetValueForm: View {
                 } header: {
                     Text("Transaction Filters")
                 } footer: {
-                    Text("All configured filters must match. Categories and subcategories are mock options.")
+                    Text("All configured filters must match.")
                 }
             }
             .navigationTitle("Configure Value")
@@ -98,14 +131,18 @@ struct WidgetValueForm: View {
                 }
             }
             .onChange(of: draft.transactionType) { _, _ in
-                if !draft.categories.contains(draft.category) {
-                    draft.category = ""
-                    draft.subcategory = ""
+                if let categoryId = draft.categoryId,
+                   !matchingCategories.contains(where: { $0.id == categoryId })
+                {
+                    draft.categoryId = nil
+                    draft.subcategoryId = nil
                 }
             }
-            .onChange(of: draft.category) { _, _ in
-                if !draft.subcategories.contains(draft.subcategory) {
-                    draft.subcategory = ""
+            .onChange(of: draft.categoryId) { _, _ in
+                if let subcategoryId = draft.subcategoryId,
+                   !matchingSubcategories.contains(where: { $0.id == subcategoryId })
+                {
+                    draft.subcategoryId = nil
                 }
             }
         }

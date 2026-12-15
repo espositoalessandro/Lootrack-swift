@@ -34,17 +34,15 @@ nonisolated struct DashboardWidgetEvaluator {
     private func evaluateScalar(_ widget: DashboardWidgetDefinition, transactions: [Transaction], calendar: Calendar, now: Date) -> Int {
         let primary = valueEvaluator.evaluate(widget.primaryValue, transactions: transactions, calendar: calendar, now: now)
 
-        guard let operation = widget.operation, let secondaryValue = widget.secondaryValue else {
-            return primary
-        }
+        return widget.additionalValues.reduce(primary) { result, term in
+            let amount = valueEvaluator.evaluate(term.value, transactions: transactions, calendar: calendar, now: now)
 
-        let secondary = valueEvaluator.evaluate(secondaryValue, transactions: transactions, calendar: calendar, now: now)
-
-        switch operation {
-        case .add:
-            return primary + secondary
-        case .subtract:
-            return primary - secondary
+            switch term.operation {
+            case .add:
+                return result + amount
+            case .subtract:
+                return result - amount
+            }
         }
     }
 
@@ -58,11 +56,9 @@ nonisolated struct DashboardWidgetEvaluator {
                 return true
             }
 
-            if let secondaryValue = widget.secondaryValue {
-                return valueEvaluator.matches(transaction, filter: secondaryValue.filter, calendar: calendar, now: now)
+            return widget.additionalValues.contains { term in
+                valueEvaluator.matches(transaction, filter: term.value.filter, calendar: calendar, now: now)
             }
-
-            return false
         }
 
         let groups = Dictionary(grouping: candidates) { transaction in

@@ -1,8 +1,15 @@
+import SwiftData
 import SwiftUI
 
 struct WidgetCreationPage: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.modelContext) private var modelContext
+
+    @Query(TransactionQueries.active) private var transactions: [Transaction]
+    @Query(CategoryQueries.activeByName) private var categories: [Category]
+    @Query(SubcategoryQueries.activeByName) private var subcategories: [Subcategory]
+    @Query(sort: \DashboardWidgetPlacement.position) private var placements: [DashboardWidgetPlacement]
 
     let type: DashboardWidgetType
     let currency: Currency
@@ -10,7 +17,7 @@ struct WidgetCreationPage: View {
     @State private var draft = WidgetDraft()
     @State private var editingValue: WidgetValueDraft?
     @State private var showDiscardConfirmation = false
-    @State private var showSaveConfirmation = false
+    @State private var showSaveError = false
 
     @State private var operandFrames: [UUID: CGRect] = [:]
     @State private var reorder: WidgetValueReorder?
@@ -24,7 +31,7 @@ struct WidgetCreationPage: View {
     }
 
     private var canSave: Bool {
-        !draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !draft.values.isEmpty
+        !draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draft.definition(type: type, currency: currency) != nil && reorder == nil
     }
 
     var body: some View {
@@ -36,7 +43,7 @@ struct WidgetCreationPage: View {
             } header: {
                 Text("Preview")
             } footer: {
-                Text("Illustrative data only. This preview does not use your transactions.")
+                Text("Preview in \(currency.code)")
             }
 
             Section("General") {
@@ -97,7 +104,7 @@ struct WidgetCreationPage: View {
 
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save") {
-                    showSaveConfirmation = true
+                    save()
                 }
                 .disabled(!canSave)
             }
@@ -117,29 +124,55 @@ struct WidgetCreationPage: View {
 
             Button("Keep Editing", role: .cancel) {}
         }
-        .alert("Prototype Complete", isPresented: $showSaveConfirmation) {
-            Button("Return to Dashboard") {
-                dismiss()
+        .alert("Widget Could Not Be Saved", isPresented: $showSaveError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Try again.")
+        }
+    }
+
+    private func save() {
+        guard canSave,
+              let definition = draft.definition(type: type, currency: currency)
+        else { return }
+
+        do {
+            let record = try DashboardWidgetRecord(definition)
+            let position = (placements.last?.position ?? -1) + 1
+
+            try modelContext.transaction {
+                modelContext.insert(record)
+                modelContext.insert(DashboardWidgetPlacement(widgetID: record.id, position: position))
             }
 
-            Button("Keep Editing", role: .cancel) {}
-        } message: {
-            Text("The widget is not saved in this prototype.")
+            dismiss()
+        } catch {
+            modelContext.rollback()
+            showSaveError = true
         }
     }
 
     private var preview: some View {
         let title = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let definition = DashboardWidgetDefinition(
-            title: title.isEmpty ? String(localized: "Untitled Widget") : title,
+        var definition = draft.definition(type: type, currency: currency) ?? DashboardWidgetDefinition(
+            title: title,
             type: type,
             primaryValue: WidgetValue(),
             grouping: type == .chart ? draft.grouping : nil
         )
+        definition.title = title.isEmpty ? String(localized: "Untitled Widget") : title
+
+        let result: DashboardWidgetResult
+        if draft.values.isEmpty {
+            result = type == .numeric ? .numeric(0) : .chart([])
+        } else {
+            result = DashboardWidgetEvaluator(currency: currency)
+                .evaluate(definition, transactions: transactions)
+        }
 
         return DashboardGridLayout(spans: [definition.width.rawValue]) {
             DashboardWidgetCard(widget: definition,
-                                result: draft.sampleResult(type: type, currency: currency),
+                                result: result,
                                 currency: currency)
         }
     }
@@ -226,10 +259,10 @@ struct WidgetCreationPage: View {
                 editingValue = value
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(value.title)
+                    Text(value.title(categories: categories))
                         .foregroundStyle(.primary)
 
-                    Text(value.summary)
+                    Text(value.summary(categories: categories, subcategories: subcategories))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -311,7 +344,7 @@ struct WidgetCreationPage: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Options for \(value.title)")
+        .accessibilityLabel("Options for \(value.title(categories: categories))")
     }
 
     private func reorderGesture(for id: UUID) -> some Gesture {

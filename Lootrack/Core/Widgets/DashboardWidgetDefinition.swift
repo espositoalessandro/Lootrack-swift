@@ -41,8 +41,8 @@ nonisolated enum WidgetTimeRange: Codable, Hashable, Sendable {
 nonisolated struct WidgetFilter: Codable, Hashable, Sendable {
     var timeRange: WidgetTimeRange
     var transactionType: TransactionType?
-    var minimumAmountInCents: Int?
-    var maximumAmountInCents: Int?
+    var minimumAmount: Decimal?
+    var maximumAmount: Decimal?
     var categoryId: UUID?
     var subcategoryId: UUID?
     var tag: String?
@@ -50,16 +50,16 @@ nonisolated struct WidgetFilter: Codable, Hashable, Sendable {
     init(
         timeRange: WidgetTimeRange = .allTime,
         transactionType: TransactionType? = nil,
-        minimumAmountInCents: Int? = nil,
-        maximumAmountInCents: Int? = nil,
+        minimumAmount: Decimal? = nil,
+        maximumAmount: Decimal? = nil,
         categoryId: UUID? = nil,
         subcategoryId: UUID? = nil,
         tag: String? = nil
     ) {
         self.timeRange = timeRange
         self.transactionType = transactionType
-        self.minimumAmountInCents = minimumAmountInCents
-        self.maximumAmountInCents = maximumAmountInCents
+        self.minimumAmount = minimumAmount
+        self.maximumAmount = maximumAmount
         self.categoryId = categoryId
         self.subcategoryId = subcategoryId
         self.tag = tag
@@ -67,13 +67,20 @@ nonisolated struct WidgetFilter: Codable, Hashable, Sendable {
 }
 
 nonisolated struct WidgetValue: Codable, Hashable, Sendable {
+    var name: String
     var filter: WidgetFilter
     var aggregation: WidgetAggregation
     
-    init(filter: WidgetFilter = WidgetFilter(), aggregation: WidgetAggregation = .total) {
+    init(name: String = "", filter: WidgetFilter = WidgetFilter(), aggregation: WidgetAggregation = .total) {
+        self.name = name
         self.filter = filter
         self.aggregation = aggregation
     }
+}
+
+nonisolated struct WidgetTerm: Codable, Hashable, Sendable {
+    var operation: WidgetOperation
+    var value: WidgetValue
 }
 
 nonisolated struct DashboardWidgetDefinition: Identifiable, Codable, Hashable, Sendable {
@@ -82,8 +89,7 @@ nonisolated struct DashboardWidgetDefinition: Identifiable, Codable, Hashable, S
     var title: String
     var type: DashboardWidgetType
     var primaryValue: WidgetValue
-    var operation: WidgetOperation?
-    var secondaryValue: WidgetValue?
+    var additionalValues: [WidgetTerm]
     var grouping: WidgetGrouping?
     
     var width: DashboardWidgetWidth {
@@ -100,35 +106,15 @@ nonisolated struct DashboardWidgetDefinition: Identifiable, Codable, Hashable, S
         title: String,
         type: DashboardWidgetType,
         primaryValue: WidgetValue,
-        operation: WidgetOperation? = nil,
-        secondaryValue: WidgetValue? = nil,
+        additionalValues: [WidgetTerm] = [],
         grouping: WidgetGrouping? = nil
     ) {
         self.id = id
         self.title = title
         self.type = type
         self.primaryValue = primaryValue
-        self.operation = operation
-        self.secondaryValue = secondaryValue
+        self.additionalValues = additionalValues
         self.grouping = grouping
     }
 }
 
-extension DashboardWidgetDefinition {
-    static func numericPlaceholder(index: Int) -> DashboardWidgetDefinition {
-        DashboardWidgetDefinition(
-            title: "Numeric widget \(index)",
-            type: .numeric,
-            primaryValue: WidgetValue(filter: WidgetFilter(timeRange: .currentMonth, transactionType: .expense))
-        )
-    }
-    
-    static func chartPlaceholder(index: Int) -> DashboardWidgetDefinition {
-        DashboardWidgetDefinition(
-            title: "Chart widget \(index)",
-            type: .chart,
-            primaryValue: WidgetValue(filter: WidgetFilter(timeRange: .currentYear, transactionType: .expense)),
-            grouping: .month
-        )
-    }
-}

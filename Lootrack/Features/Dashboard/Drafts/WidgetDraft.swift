@@ -1,8 +1,5 @@
 import Foundation
 
-// Temporary form state for the widget creation UX prototype.
-// No transaction queries or persistent widget definitions are involved.
-
 enum WidgetDraftTimeRange: String, CaseIterable, Hashable {
     case allTime
     case currentWeek
@@ -30,47 +27,30 @@ struct WidgetValueDraft: Identifiable, Equatable {
     var startDate = Date.now
     var endDate = Date.now
     var transactionType: TransactionType?
-    var category = ""
-    var subcategory = ""
+    var categoryId: UUID?
+    var subcategoryId: UUID?
     var tag = ""
     var minimumAmount = ""
     var maximumAmount = ""
 
-    var categories: [String] {
-        switch transactionType {
-        case .income:
-            ["Salary", "Other Income"]
-        case .expense:
-            ["Groceries", "Dining Out", "Transport", "Entertainment"]
-        case nil:
-            ["Groceries", "Dining Out", "Transport", "Entertainment", "Salary", "Other Income"]
-        }
-    }
-
-    var subcategories: [String] {
-        switch category {
-        case "Groceries": ["Supermarket", "Bakery"]
-        case "Dining Out": ["Restaurants", "Coffee"]
-        case "Transport": ["Fuel", "Public Transport"]
-        case "Entertainment": ["Cinema", "Games"]
-        case "Salary": ["Regular", "Bonus"]
-        case "Other Income": ["Gifts", "Other"]
-        default: []
-        }
-    }
-
-    var title: String {
+    func title(categories: [Category]) -> String {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if !name.isEmpty { return name }
-        if !category.isEmpty { return category }
-        return transactionType?.rawValue.capitalized ?? "All Transactions"
+        if let categoryId {
+            return categories.first { $0.id == categoryId }?.name ?? String(localized: "Unavailable Category")
+        }
+        return transactionType?.rawValue.capitalized ?? String(localized: "All Transactions")
     }
 
-    var summary: String {
+    func summary(categories: [Category], subcategories: [Subcategory]) -> String {
         var parts = [aggregation.rawValue.capitalized, timeRange.title]
         if let transactionType { parts.append(transactionType.rawValue.capitalized) }
-        if !category.isEmpty { parts.append(category) }
-        if !subcategory.isEmpty { parts.append(subcategory) }
+        if let categoryId {
+            parts.append(categories.first { $0.id == categoryId }?.name ?? String(localized: "Unavailable Category"))
+        }
+        if let subcategoryId {
+            parts.append(subcategories.first { $0.id == subcategoryId }?.name ?? String(localized: "Unavailable Subcategory"))
+        }
         if !tag.isEmpty { parts.append("#\(tag)") }
         if !minimumAmount.isEmpty { parts.append("Min: \(minimumAmount)") }
         if !maximumAmount.isEmpty { parts.append("Max: \(maximumAmount)") }
@@ -96,25 +76,35 @@ struct WidgetValueDraft: Identifiable, Equatable {
         return true
     }
 
-    // Illustrative amounts only; intentionally not a second transaction evaluator.
-    func sampleAmount(currency: Currency) -> Int {
-        let base: Int
-        switch transactionType {
-        case .income: base = 2500
-        case .expense: base = 850
-        case nil: base = 1200
+    func definition(currency: Currency) -> WidgetValue? {
+        guard isValid(currency: currency) else { return nil }
+
+        let range: WidgetTimeRange
+        switch timeRange {
+        case .allTime: range = .allTime
+        case .currentWeek: range = .currentWeek
+        case .currentMonth: range = .currentMonth
+        case .currentYear: range = .currentYear
+        case .custom:
+            range = .custom(start: TransactionDate.canonicalizing(startDate, sourceCalendar: .current),
+                            end: TransactionDate.canonicalizing(endDate, sourceCalendar: .current))
         }
 
-        let sample: Int
-        switch aggregation {
-        case .total: sample = base
-        case .mean: sample = base / 10
-        case .median: sample = base / 12
-        case .minimum: sample = base / 50
-        case .maximum: sample = base / 2
-        }
+        let locale = Locale(identifier: "en_US_POSIX")
+        let minimum = currency.parseAmount(minimumAmount.replacingOccurrences(of: ",", with: "."), locale: locale)
+        let maximum = currency.parseAmount(maximumAmount.replacingOccurrences(of: ",", with: "."), locale: locale)
 
-        return currency.parseAmount(String(sample), locale: Locale(identifier: "en_US_POSIX")) ?? 0
+        return WidgetValue(
+            name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+            filter: WidgetFilter(timeRange: range,
+                                 transactionType: transactionType,
+                                 minimumAmount: minimum.map { currency.majorUnits(for: $0) },
+                                 maximumAmount: maximum.map { currency.majorUnits(for: $0) },
+                                 categoryId: categoryId,
+                                 subcategoryId: subcategoryId,
+                                 tag: tag.isEmpty ? nil : tag),
+            aggregation: aggregation
+        )
     }
 }
 
@@ -144,34 +134,23 @@ struct WidgetDraft: Equatable {
         }
     }
 
-    func sampleResult(type: DashboardWidgetType, currency: Currency) -> DashboardWidgetResult {
-        let amount = values.enumerated().reduce(0) { result, item in
-            let sample = item.element.sampleAmount(currency: currency)
-            return result + (item.offset > 0 && operations[item.offset - 1] == .subtract ? -sample : sample)
+    func definition(type: DashboardWidgetType, currency: Currency) -> DashboardWidgetDefinition? {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let definitions = values.compactMap { $0.definition(currency: currency) }
+
+        guard let primaryValue = definitions.first,
+              definitions.count == values.count,
+              operations.count == definitions.count - 1
+        else { return nil }
+
+        let additionalValues = zip(operations, definitions.dropFirst()).map { operation, value in
+            WidgetTerm(operation: operation, value: value)
         }
 
-        guard type == .chart else { return .numeric(amount) }
-        guard !values.isEmpty else { return .chart([]) }
-
-        let component: Calendar.Component
-        switch grouping {
-        case .day: component = .day
-        case .week: component = .weekOfYear
-        case .month: component = .month
-        case .year: component = .year
-        }
-
-        let calendar = TransactionDate.calendar
-        let now = TransactionDate.today()
-        let currentPeriod = calendar.dateInterval(of: component, for: now)?.start ?? now
-        let factors = [0.65, 0.9, 0.72, 1.15, 0.85, 1.0]
-        let points = factors.enumerated().compactMap { index, factor -> DashboardWidgetChartPoint? in
-            guard let date = calendar.date(byAdding: component, value: index - factors.count + 1, to: currentPeriod)
-            else { return nil }
-
-            return DashboardWidgetChartPoint(date: date, amount: Int((Double(amount) * factor).rounded()))
-        }
-
-        return .chart(points)
+        return DashboardWidgetDefinition(title: title,
+                                         type: type,
+                                         primaryValue: primaryValue,
+                                         additionalValues: additionalValues,
+                                         grouping: type == .chart ? grouping : nil)
     }
 }

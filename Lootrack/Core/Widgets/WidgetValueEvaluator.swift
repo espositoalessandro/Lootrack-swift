@@ -17,14 +17,14 @@ nonisolated struct WidgetValueEvaluator {
             return false
         }
         
-        // Saved widget limits are in hundredths of a major unit.
-        if let minimumAmountInCents = filter.minimumAmountInCents,
-           currency.majorUnits(for: transaction.amount) < Decimal(minimumAmountInCents) / 100 {
+        // Limits are currency-independent amounts in major units.
+        if let minimumAmount = filter.minimumAmount,
+           currency.majorUnits(for: transaction.amount) < minimumAmount {
             return false
         }
         
-        if let maximumAmountInCents = filter.maximumAmountInCents,
-           currency.majorUnits(for: transaction.amount) > Decimal(maximumAmountInCents) / 100 {
+        if let maximumAmount = filter.maximumAmount,
+           currency.majorUnits(for: transaction.amount) > maximumAmount {
             return false
         }
         
@@ -81,13 +81,13 @@ nonisolated struct WidgetValueEvaluator {
             return true
             
         case .currentWeek:
-            return calendar.dateInterval(of: .weekOfYear, for: now)?.contains(date) == true
+            return contains(date, in: calendar.dateInterval(of: .weekOfYear, for: now))
             
         case .currentMonth:
-            return calendar.dateInterval(of: .month, for: now)?.contains(date) == true
+            return contains(date, in: calendar.dateInterval(of: .month, for: now))
             
         case .currentYear:
-            return calendar.dateInterval(of: .year, for: now)?.contains(date) == true
+            return contains(date, in: calendar.dateInterval(of: .year, for: now))
             
         case .custom(let start, let end):
             let start = calendar.startOfDay(for: start)
@@ -98,5 +98,9 @@ nonisolated struct WidgetValueEvaluator {
             
             return date >= start && date < end
         }
+    }
+    private func contains(_ date: Date, in interval: DateInterval?) -> Bool {
+        guard let interval else { return false }
+        return date >= interval.start && date < interval.end
     }
 }
