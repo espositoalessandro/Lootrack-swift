@@ -34,9 +34,7 @@ struct TransactionCurrencyPicker: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(options) { option in
-                    Button {
-                        onSelect(option.currency)
-                    } label: {
+                    Button { onSelect(option.currency) } label: {
                         CurrencyOptionRow(option: option, isSelected: selection == option.currency)
                     }
                     .buttonStyle(.plain)

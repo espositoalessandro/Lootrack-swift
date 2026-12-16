@@ -55,9 +55,7 @@ struct MonthNavigableWidget<Header: View, Content: View>: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect(cornerRadius: 20))
-        .gesture(HorizontalSwipe(onChanged: dragPage,
-                                 onCancelled: { settlePage(at: 0) },
-                                 onEnded: finishDrag))
+        .gesture(HorizontalSwipe(onChanged: dragPage, onCancelled: { settlePage(at: 0) }, onEnded: finishDrag))
     }
 
     private var monthPages: some View {
@@ -74,9 +72,7 @@ struct MonthNavigableWidget<Header: View, Content: View>: View {
             }
         }
         .clipped()
-        .onGeometryChange(for: CGFloat.self) { geometry in
-            geometry.size.width
-        } action: { width in
+        .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.width } action: { width in
             pageWidth = width
         }
     }
@@ -85,9 +81,7 @@ struct MonthNavigableWidget<Header: View, Content: View>: View {
         let format = dateFormat(.dateTime.month(.abbreviated).year(), calendar: calendar, locale: locale)
         let fullFormat = dateFormat(.dateTime.month(.wide).year(), calendar: calendar, locale: locale)
 
-        return Button {
-            isPickerPresented = true
-        } label: {
+        return Button { isPickerPresented = true } label: {
             HStack(spacing: 8) {
                 if dateRange != nil {
                     WidgetDateRangeIcon()
@@ -121,8 +115,7 @@ struct MonthNavigableWidget<Header: View, Content: View>: View {
 
     private func adjacentMonth(_ offset: Int) -> Date? {
         guard let destination = calendar.date(byAdding: .month, value: offset, to: month),
-              availableMonths.contains(destination)
-        else { return nil }
+              availableMonths.contains(destination) else { return nil }
 
         return destination
     }
@@ -164,9 +157,7 @@ struct MonthNavigableWidget<Header: View, Content: View>: View {
         isSettling = true
         withAnimation(.easeOut(duration: 0.23), completionCriteria: .removed) {
             pagePosition = position
-        } completion: {
-            resetPage(selecting: destination)
-        }
+        } completion: { resetPage(selecting: destination) }
     }
 
     private func resetPage(selecting destination: Date?) {
@@ -275,9 +266,7 @@ private struct MonthCalendarPicker: View {
             yearPicker
             LazyVGrid(columns: columns, spacing: 8) {
                 ForEach(months, id: \.self) { month in
-                    Button {
-                        onSelect(month)
-                    } label: {
+                    Button { onSelect(month) } label: {
                         Text(month, format: monthFormat)
                             .font(.subheadline.weight(month == selection ? .semibold : .regular))
                             .frame(maxWidth: .infinity, minHeight: 44)
@@ -310,9 +299,7 @@ private struct MonthCalendarPicker: View {
                 .accessibilityAddTraits(.isHeader)
         } else {
             Picker("Year", selection: Binding(get: { year }, set: { displayedYear = $0 })) {
-                ForEach(years, id: \.self) { year in
-                    Text(year, format: format).tag(year)
-                }
+                ForEach(years, id: \.self) { year in Text(year, format: format).tag(year) }
             }
             .pickerStyle(.menu)
         }
@@ -324,8 +311,7 @@ private struct MonthCalendarPicker: View {
 
     private func moveYear(_ offset: Int) {
         guard let destination = calendar.date(byAdding: .year, value: offset, to: year),
-              (firstYear ... lastYear).contains(destination)
-        else { return }
+              (firstYear ... lastYear).contains(destination) else { return }
 
         displayedYear = destination
     }

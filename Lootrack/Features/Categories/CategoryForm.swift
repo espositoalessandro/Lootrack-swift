@@ -10,11 +10,7 @@ struct CategoryForm: View {
     @State
     private var newSubcategoryName = ""
 
-    init(draft: Binding<CategoryDraft>,
-         typeDisabled: Bool = false,
-         subcategories:
-         Binding<[SubcategoryDraft]>? = nil)
-    {
+    init(draft: Binding<CategoryDraft>, typeDisabled: Bool = false, subcategories: Binding<[SubcategoryDraft]>? = nil) {
         _draft = draft
         self.typeDisabled = typeDisabled
         self.subcategories = subcategories
@@ -23,15 +19,12 @@ struct CategoryForm: View {
     var body: some View {
         Form {
             Section {
-                TextField("Name",
-                          text: $draft.name)
+                TextField("Name", text: $draft.name)
                     .font(.title3)
                     .padding(.vertical, 4)
                     .listRowBackground(TransactionTypeRowBackground(type: draft.type, position: .top))
 
-                Picker("Type",
-                       selection: $draft.type)
-                {
+                Picker("Type", selection: $draft.type) {
                     Text("Expense")
                         .tag(TransactionType.expense)
 
@@ -42,9 +35,7 @@ struct CategoryForm: View {
                 .disabled(typeDisabled)
                 .listRowBackground(TransactionTypeRowBackground(type: draft.type, position: .middle))
 
-                TextField("Description",
-                          text: $draft.note,
-                          axis: .vertical)
+                TextField("Description", text: $draft.note, axis: .vertical)
                     .lineLimit(2 ... 5)
                     .listRowBackground(TransactionTypeRowBackground(type: draft.type, position: .bottom))
             }
@@ -72,44 +63,28 @@ struct CategoryForm: View {
                         }
                         .listRowInsets(.vertical, 0)
                     }
-                    .onDelete { offsets in
-                        subcategories
-                            .wrappedValue
-                            .remove(atOffsets: offsets)
-                    }
+                    .onDelete { offsets in subcategories.wrappedValue.remove(atOffsets: offsets) }
 
                     HStack {
-                        TextField("New subcategory",
-                                  text: $newSubcategoryName)
+                        TextField("New subcategory", text: $newSubcategoryName)
                             .submitLabel(.done)
-                            .onSubmit {
-                                addSubcategory(to: subcategories)
-                            }
+                            .onSubmit { addSubcategory(to: subcategories) }
 
-                        Button {
-                            addSubcategory(to: subcategories)
-                        } label: {
-                            Image(systemName:
-                                "plus.circle.fill")
+                        Button { addSubcategory(to: subcategories) } label: {
+                            Image(systemName: "plus.circle.fill")
                         }
                         .buttonStyle(.borderless)
                         .disabled(!canAddSubcategory(to: subcategories))
                     }
-                } header: {
-                    Text("Subcategories")
-                } footer: {
+                } header: { Text("Subcategories") } footer: {
                     Text("Names must be unique within this category.")
                 }
             }
         }
     }
 
-    private func canAddSubcategory(to subcategories:
-        Binding<[SubcategoryDraft]>) -> Bool
-    {
-        let name =
-            newSubcategoryName
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+    private func canAddSubcategory(to subcategories: Binding<[SubcategoryDraft]>) -> Bool {
+        let name = newSubcategoryName.trimmingCharacters(in: .whitespacesAndNewlines)
 
         guard !name.isEmpty else {
             return false
@@ -117,35 +92,23 @@ struct CategoryForm: View {
 
         let key = normalizedName(name)
 
-        return !subcategories
-            .wrappedValue
-            .contains { subcategory in
-                normalizedName(subcategory.name) == key
-            }
+        return !subcategories.wrappedValue.contains { subcategory in normalizedName(subcategory.name) == key }
     }
 
-    private func addSubcategory(to subcategories:
-        Binding<[SubcategoryDraft]>)
-    {
-        guard canAddSubcategory(to: subcategories)
-        else {
+    private func addSubcategory(to subcategories: Binding<[SubcategoryDraft]>) {
+        guard canAddSubcategory(to: subcategories) else {
             return
         }
 
-        let name =
-            newSubcategoryName
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = newSubcategoryName.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        subcategories
-            .wrappedValue
-            .append(SubcategoryDraft(name: name))
+        subcategories.wrappedValue.append(SubcategoryDraft(name: name))
 
         newSubcategoryName = ""
     }
 
     private func normalizedName(_ name: String) -> String {
-        name
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
     }
 }

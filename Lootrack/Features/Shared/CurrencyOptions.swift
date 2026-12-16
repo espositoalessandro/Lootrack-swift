@@ -13,14 +13,11 @@ struct CurrencyOption: Identifiable {
 
         return Currency.supportedCodes.compactMap { code in
             Currency(code: code).map { currency in
-                CurrencyOption(currency: currency,
-                               name: locale.localizedString(forCurrencyCode: code) ?? code)
+                CurrencyOption(currency: currency, name: locale.localizedString(forCurrencyCode: code) ?? code)
             }
         }.filter {
             query.isEmpty || $0.name.localizedStandardContains(query) || $0.id.localizedCaseInsensitiveContains(query)
-        }.sorted {
-            $0.name.localizedStandardCompare($1.name) == .orderedAscending
-        }
+        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 }
 

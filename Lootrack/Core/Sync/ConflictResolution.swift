@@ -29,11 +29,7 @@ nonisolated struct SyncReconciliationPlan {
     let conflicts: [SyncConflictCandidate]
 }
 
-nonisolated struct RemoteSyncRecord:
-    Codable,
-    Equatable,
-    Identifiable
-{
+nonisolated struct RemoteSyncRecord: Codable, Equatable, Identifiable {
     let operation: SyncOperation
     let revision: Int
     let mutationId: UUID
@@ -67,18 +63,13 @@ final class ConflictResolutionService {
     private let mutationService: MutationService
     private let tagService: TagService
 
-    init(modelContext: ModelContext,
-         mutationService: MutationService,
-         tagService: TagService)
-    {
+    init(modelContext: ModelContext, mutationService: MutationService, tagService: TagService) {
         self.modelContext = modelContext
         self.mutationService = mutationService
         self.tagService = tagService
     }
 
-    func resolve(_ conflict: SyncConflictCandidate,
-                 using resolution: ConflictResolution) throws
-    {
+    func resolve(_ conflict: SyncConflictCandidate, using resolution: ConflictResolution) throws {
         try modelContext.transaction {
             let currentLocal = try currentLocalSnapshot(for: conflict.key)
 
@@ -89,8 +80,7 @@ final class ConflictResolutionService {
                 try keepRemote(conflict)
 
             case .keepLocal:
-                try keepLocal(conflict,
-                              currentLocal: currentLocal)
+                try keepLocal(conflict, currentLocal: currentLocal)
             }
         }
 
@@ -112,24 +102,16 @@ final class ConflictResolutionService {
 
         try put(remote.payload)
 
-        try setSyncState(for: conflict.key,
-                         revision: remote.revision,
-                         lastMutationId: remote.mutationId)
+        try setSyncState(for: conflict.key, revision: remote.revision, lastMutationId: remote.mutationId)
     }
 
-    private func keepLocal(_ conflict: SyncConflictCandidate,
-                           currentLocal: EntitySnapshot?) throws
-    {
+    private func keepLocal(_ conflict: SyncConflictCandidate, currentLocal: EntitySnapshot?) throws {
         guard let currentLocal else {
-            throw
-                ConflictResolutionError
-                .localEntityMissing(conflict.key)
+            throw ConflictResolutionError.localEntityMissing(conflict.key)
         }
 
         if let remote = conflict.remote {
-            try setSyncState(for: conflict.key,
-                             revision: remote.revision,
-                             lastMutationId: remote.mutationId)
+            try setSyncState(for: conflict.key, revision: remote.revision, lastMutationId: remote.mutationId)
         } else {
             try deleteSyncState(for: conflict.key)
         }
@@ -144,9 +126,7 @@ final class ConflictResolutionService {
     private func removePendingMutations(for key: SyncEntityKey) throws {
         let mutations = try modelContext.fetch(MutationQueries.pendingByOldest)
 
-        for mutation in mutations
-            where mutation.payload.key == key
-        {
+        for mutation in mutations where mutation.payload.key == key {
             modelContext.delete(mutation)
         }
     }
@@ -159,33 +139,21 @@ final class ConflictResolutionService {
         switch key.type {
         case .transaction:
             let transaction = try modelContext.fetch(FetchDescriptor<Transaction>(predicate:
-                #Predicate<Transaction> { transaction in
-                    transaction.id == id
-                })).first
+                #Predicate<Transaction> { transaction in transaction.id == id })).first
 
-            return transaction.map {
-                .transaction(TransactionDTO($0))
-            }
+            return transaction.map { .transaction(TransactionDTO($0)) }
 
         case .category:
             let category = try modelContext.fetch(FetchDescriptor<Category>(predicate:
-                #Predicate<Category> { category in
-                    category.id == id
-                })).first
+                #Predicate<Category> { category in category.id == id })).first
 
-            return category.map {
-                .category(CategoryDTO($0))
-            }
+            return category.map { .category(CategoryDTO($0)) }
 
         case .subcategory:
             let subcategory = try modelContext.fetch(FetchDescriptor<Subcategory>(predicate:
-                #Predicate<Subcategory> { subcategory in
-                    subcategory.id == id
-                })).first
+                #Predicate<Subcategory> { subcategory in subcategory.id == id })).first
 
-            return subcategory.map {
-                .subcategory(SubcategoryDTO($0))
-            }
+            return subcategory.map { .subcategory(SubcategoryDTO($0)) }
         }
     }
 
@@ -208,9 +176,7 @@ final class ConflictResolutionService {
         let id = snapshot.id
 
         let existing = try modelContext.fetch(FetchDescriptor<Transaction>(predicate:
-            #Predicate<Transaction> { transaction in
-                transaction.id == id
-            })).first
+            #Predicate<Transaction> { transaction in transaction.id == id })).first
 
         if let existing {
             existing.apply(snapshot)
@@ -224,9 +190,7 @@ final class ConflictResolutionService {
         let id = snapshot.id
 
         let existing = try modelContext.fetch(FetchDescriptor<Category>(predicate:
-            #Predicate<Category> { category in
-                category.id == id
-            })).first
+            #Predicate<Category> { category in category.id == id })).first
 
         if let existing {
             existing.apply(snapshot)
@@ -240,9 +204,7 @@ final class ConflictResolutionService {
         let id = snapshot.id
 
         let existing = try modelContext.fetch(FetchDescriptor<Subcategory>(predicate:
-            #Predicate<Subcategory> { subcategory in
-                subcategory.id == id
-            })).first
+            #Predicate<Subcategory> { subcategory in subcategory.id == id })).first
 
         if let existing {
             existing.apply(snapshot)
@@ -258,28 +220,19 @@ final class ConflictResolutionService {
         switch key.type {
         case .transaction:
             if let transaction = try modelContext.fetch(FetchDescriptor<Transaction>(predicate:
-                #Predicate<Transaction> { transaction in
-                    transaction.id == id
-                })).first
-            {
+                #Predicate<Transaction> { transaction in transaction.id == id })).first {
                 modelContext.delete(transaction)
             }
 
         case .category:
             if let category = try modelContext.fetch(FetchDescriptor<Category>(predicate:
-                #Predicate<Category> { category in
-                    category.id == id
-                })).first
-            {
+                #Predicate<Category> { category in category.id == id })).first {
                 modelContext.delete(category)
             }
 
         case .subcategory:
             if let subcategory = try modelContext.fetch(FetchDescriptor<Subcategory>(predicate:
-                #Predicate<Subcategory> { subcategory in
-                    subcategory.id == id
-                })).first
-            {
+                #Predicate<Subcategory> { subcategory in subcategory.id == id })).first {
                 modelContext.delete(subcategory)
             }
         }
@@ -287,10 +240,7 @@ final class ConflictResolutionService {
 
     // MARK: - Sync metadata
 
-    private func setSyncState(for key: SyncEntityKey,
-                              revision: Int,
-                              lastMutationId: UUID) throws
-    {
+    private func setSyncState(for key: SyncEntityKey, revision: Int, lastMutationId: UUID) throws {
         if let state = try modelContext.fetch(MutationQueries.getEntitySyncState(key)).first {
             state.revision = revision
             state.lastMutationId = lastMutationId
@@ -298,9 +248,7 @@ final class ConflictResolutionService {
             return
         }
 
-        modelContext.insert(EntitySyncState(key: key,
-                                            lastMutationId: lastMutationId,
-                                            revision: revision))
+        modelContext.insert(EntitySyncState(key: key, lastMutationId: lastMutationId, revision: revision))
     }
 
     private func deleteSyncState(for key: SyncEntityKey) throws {
@@ -314,19 +262,13 @@ final class ConflictResolutionService {
     private func operation(for snapshot: EntitySnapshot) -> SyncOperation {
         switch snapshot {
         case let .transaction(transaction):
-            transaction.deletedAt == nil
-                ? .upsert
-                : .delete
+            transaction.deletedAt == nil ? .upsert : .delete
 
         case let .category(category):
-            category.deletedAt == nil
-                ? .upsert
-                : .delete
+            category.deletedAt == nil ? .upsert : .delete
 
         case let .subcategory(subcategory):
-            subcategory.deletedAt == nil
-                ? .upsert
-                : .delete
+            subcategory.deletedAt == nil ? .upsert : .delete
         }
     }
 }

@@ -14,31 +14,21 @@ struct GeneralSettingsView: View {
     var body: some View {
         List {
             Section {
-                NavigationLink {
-                    LanguageSettingsView()
-                } label: {
+                NavigationLink { LanguageSettingsView() } label: {
                     SettingsValueRow(title: "Language", value: languageValue)
                 }
 
-                NavigationLink {
-                    RegionSettingsView()
-                } label: {
+                NavigationLink { RegionSettingsView() } label: {
                     SettingsValueRow(title: "Region", value: regionValue)
                 }
 
-                NavigationLink {
-                    CurrencySettingsView()
-                } label: {
+                NavigationLink { CurrencySettingsView() } label: {
                     SettingsValueRow(title: "Currency", value: currencyValue)
                 }
                 
-            } footer: {
-                Text("System uses the corresponding iPhone setting.")
-            }
+            } footer: { Text("System uses the corresponding iPhone setting.") }
             Section {
-                NavigationLink {
-                    InfoSettingsView()
-                } label: {
+                NavigationLink { InfoSettingsView() } label: {
                     Label("Info", systemImage: "info.circle")
                 }
             }
@@ -52,8 +42,7 @@ struct GeneralSettingsView: View {
     }
 
     private var regionValue: String {
-        guard let regionCode = settings.regionCode
-        else {
+        guard let regionCode = settings.regionCode else {
             return String(localized: "System")
         }
 

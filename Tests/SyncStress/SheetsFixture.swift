@@ -38,9 +38,7 @@ nonisolated final class SheetsFixture: Sendable {
                 ["id", "categoryId", "name", "createdAt", "updatedAt", "deletedAt",
                  "revision", "lastMutationId"],
             ]),
-            Tab(id: 3, title: "_Meta", rows: [
-                ["key", "value"], ["appId", "lootrack"], ["schemaVersion", "5"],
-            ]),
+            Tab(id: 3, title: "_Meta", rows: [["key", "value"], ["appId", "lootrack"], ["schemaVersion", "5"],]),
         ]
 
         var writes = 0
@@ -194,8 +192,7 @@ nonisolated final class SheetsFixture: Sendable {
                     for entry in ranges {
                         guard let range = entry["range"] as? String,
                               let index = tabs.firstIndex(where: { range.hasPrefix("\($0.title)!A1:") }),
-                              let rows = entry["values"] as? [[Any]]
-                        else {
+                              let rows = entry["values"] as? [[Any]] else {
                             throw RejectedBatch(message: "Invalid values range")
                         }
                         tabs[index].rows.replaceSubrange(0 ..< min(tabs[index].rows.count, rows.count), with: rows)
@@ -229,8 +226,7 @@ nonisolated final class SheetsFixture: Sendable {
                   let properties = add["properties"] as? [String: Any],
                   let id = properties["sheetId"] as? Int, let title = properties["title"] as? String,
                   let grid = properties["gridProperties"] as? [String: Int],
-                  let rowCount = grid["rowCount"], let columnCount = grid["columnCount"]
-        {
+                  let rowCount = grid["rowCount"], let columnCount = grid["columnCount"] {
             guard !tabs.contains(where: { $0.id == id || $0.title == title }) else {
                 throw RejectedBatch(message: "Sheet ID or title already exists")
             }
@@ -238,8 +234,7 @@ nonisolated final class SheetsFixture: Sendable {
                             hidden: properties["hidden"] as? Bool ?? false))
         } else if let append = operation["appendDimension"] as? [String: Any],
                   let id = append["sheetId"] as? Int, let length = append["length"] as? Int,
-                  let index = tabs.firstIndex(where: { $0.id == id })
-        {
+                  let index = tabs.firstIndex(where: { $0.id == id }) {
             switch append["dimension"] as? String {
             case "ROWS": tabs[index].rowCount += length
             case "COLUMNS": tabs[index].columnCount += length
@@ -248,8 +243,7 @@ nonisolated final class SheetsFixture: Sendable {
         } else if let update = operation["updateCells"] as? [String: Any],
                   let range = update["range"] as? [String: Int],
                   let id = range["sheetId"], let index = tabs.firstIndex(where: { $0.id == id }),
-                  let data = update["rows"] as? [[String: Any]], update["fields"] as? String == "userEnteredValue"
-        {
+                  let data = update["rows"] as? [[String: Any]], update["fields"] as? String == "userEnteredValue" {
             try updateCells(range: range, data: data, tab: &tabs[index])
         } else {
             throw RejectedBatch(message: "Invalid layout request")
@@ -260,8 +254,7 @@ nonisolated final class SheetsFixture: Sendable {
         guard let endRow = range["endRowIndex"], let endColumn = range["endColumnIndex"],
               endRow <= tab.rowCount, endColumn <= tab.columnCount,
               let startRow = range["startRowIndex"], let startColumn = range["startColumnIndex"],
-              startRow <= endRow, startColumn <= endColumn, data.count <= endRow - startRow
-        else {
+              startRow <= endRow, startColumn <= endColumn, data.count <= endRow - startRow else {
             throw RejectedBatch(message: "Update falls outside the grid")
         }
 
@@ -331,8 +324,7 @@ nonisolated final class SheetsURLProtocol: URLProtocol, @unchecked Sendable {
         guard let url = request.url, url.host == "sheets.googleapis.com",
               url.pathComponents.count >= 4,
               let id = url.pathComponents[3].components(separatedBy: ":").first,
-              let fixture = Self.fixtures.withLock({ $0[id] })
-        else {
+              let fixture = Self.fixtures.withLock({ $0[id] }) else {
             deliver(.failure(URLError(.unsupportedURL)))
             return
         }

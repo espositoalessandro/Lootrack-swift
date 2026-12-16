@@ -32,8 +32,7 @@ struct TransactionAmountInput: View {
             .monospacedDigit()
 
             if hasInvalidAmount {
-                precisionMessage
-                    .font(.footnote)
+                precisionMessage.font(.footnote)
                     .foregroundStyle(.secondary)
             }
         }
@@ -54,9 +53,7 @@ struct TransactionAmountInput: View {
         let enteredFraction = parts.count == 2 ? String(parts[1]) : ""
         let fraction = enteredFraction + String(repeating: "0", count: max(0, currency.fractionDigits - enteredFraction.count))
 
-        return Button {
-            focus.wrappedValue = .amount
-        } label: {
+        return Button { focus.wrappedValue = .amount } label: {
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(whole)
                     .font(.system(size: 56, weight: .semibold, design: .rounded))

@@ -218,8 +218,7 @@ final class GooglePickerService {
 
     private nonisolated static func parseCallback(_ url: URL?, error: Error?, expectedState: String) -> Result<PickerCallback, Error> {
         if let authenticationError = error as? ASWebAuthenticationSessionError,
-           authenticationError.code == .canceledLogin
-        {
+           authenticationError.code == .canceledLogin {
             return .failure(GooglePickerError.cancelled)
         }
 
@@ -245,8 +244,7 @@ final class GooglePickerService {
 
         guard let fileIds = value("picked_file_ids", in: url),
               let fileId = fileIds.split(separator: ",").first.map(String.init),
-              !fileId.isEmpty
-        else {
+              !fileId.isEmpty else {
             return .failure(GooglePickerError.noFileSelected)
         }
 
@@ -260,9 +258,7 @@ final class GooglePickerService {
             return value
         }
 
-        guard let fragment = components?.fragment,
-              let fragmentComponents = URLComponents(string: "?\(fragment)")
-        else {
+        guard let fragment = components?.fragment, let fragmentComponents = URLComponents(string: "?\(fragment)") else {
             return nil
         }
 

@@ -106,8 +106,7 @@ final class GoogleAuthorizationService {
         }
 
         if GIDSignIn.sharedInstance.hasPreviousSignIn(),
-           let restoredUser = try? await GIDSignIn.sharedInstance.restorePreviousSignIn()
-        {
+           let restoredUser = try? await GIDSignIn.sharedInstance.restorePreviousSignIn() {
             return restoredUser
         }
 
@@ -160,14 +159,12 @@ final class GoogleAuthorizationService {
         }
 
         if let navigationController = viewController as? UINavigationController,
-           let visible = navigationController.visibleViewController
-        {
+           let visible = navigationController.visibleViewController {
             return topViewController(from: visible)
         }
 
         if let tabBarController = viewController as? UITabBarController,
-           let selected = tabBarController.selectedViewController
-        {
+           let selected = tabBarController.selectedViewController {
             return topViewController(from: selected)
         }
 
@@ -222,9 +219,7 @@ final class GoogleSheetsProvider: SyncProvider {
             let spreadsheetId = try selectedSpreadsheetId()
             let accessToken = try await authorization.accessToken()
 
-            try await client.replaceRemote(snapshot,
-                                           accessToken: accessToken,
-                                           spreadsheetId: spreadsheetId)
+            try await client.replaceRemote(snapshot, accessToken: accessToken, spreadsheetId: spreadsheetId)
         } catch {
             throw mapError(error)
         }
@@ -232,8 +227,7 @@ final class GoogleSheetsProvider: SyncProvider {
 
     private func selectedSpreadsheetId() throws -> String {
         guard let spreadsheetId = settings.spreadsheetId?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !spreadsheetId.isEmpty
-        else {
+              !spreadsheetId.isEmpty else {
             throw GoogleSheetsError.noSpreadsheetSelected
         }
 

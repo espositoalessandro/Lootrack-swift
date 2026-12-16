@@ -16,10 +16,7 @@ struct CurrencySettingsView: View {
                 Button {
                     settings.currencyCode = nil
                     dismiss()
-                } label: {
-                    SelectionRow(title: systemTitle,
-                                 selected: settings.currencyCode == nil)
-                }
+                } label: { SelectionRow(title: systemTitle, selected: settings.currencyCode == nil) }
             }
 
             Section {
@@ -35,8 +32,7 @@ struct CurrencySettingsView: View {
         }
         .navigationTitle("Currency")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $searchText,
-                    prompt: "Search currencies")
+        .searchable(text: $searchText, prompt: "Search currencies")
     }
 
     private var systemTitle: String {

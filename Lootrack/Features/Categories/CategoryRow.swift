@@ -25,36 +25,19 @@ struct CategoryRow: View {
             header
 
             if isExpanded {
-                details
-                    .transition(.opacity)
+                details.transition(.opacity)
             }
         }
-        .background(Color(uiColor:
-            .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 22,
-                                    style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 22,
-                                       style: .continuous))
+        .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .padding(.horizontal, 16)
-        .swipeActions(edge: .trailing,
-                      allowsFullSwipe: false)
-        {
-            Button("Delete",
-                   systemImage: "trash",
-                   role: .destructive)
-            {
-                onDelete()
-            }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button("Delete", systemImage: "trash", role: .destructive) { onDelete() }
         }
-        .swipeActions(edge: .leading,
-                      allowsFullSwipe: true)
-        {
-            Button("Edit",
-                   systemImage: "pencil")
-            {
-                onEdit()
-            }
-            .tint(.blue)
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            Button("Edit", systemImage: "pencil") { onEdit() }
+                .tint(.blue)
         }
     }
 
@@ -62,9 +45,7 @@ struct CategoryRow: View {
 
     private var header: some View {
         Button {
-            withAnimation(.easeInOut(duration: 0.2)) {
-                isExpanded.toggle()
-            }
+            withAnimation(.easeInOut(duration: 0.2)) { isExpanded.toggle() }
         } label: {
             HStack(spacing: 12) {
                 Text(category.name)
@@ -76,16 +57,12 @@ struct CategoryRow: View {
                 Text(typeLabel)
                     .foregroundStyle(category.type == .expense ? Color.red : Color.green)
 
-                Image(systemName:
-                    "chevron.right")
+                Image(systemName: "chevron.right")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
-                    .rotationEffect(isExpanded
-                        ? .degrees(90)
-                        : .zero)
+                    .rotationEffect(isExpanded ? .degrees(90) : .zero)
             }
-            .frame(maxWidth: .infinity,
-                   alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             .padding(16)
         }
@@ -95,9 +72,7 @@ struct CategoryRow: View {
     // MARK: - Details
 
     private var details: some View {
-        VStack(alignment: .leading,
-               spacing: 18)
-        {
+        VStack(alignment: .leading, spacing: 18) {
             Divider()
 
             descriptionSection
@@ -108,16 +83,12 @@ struct CategoryRow: View {
 
             actions
         }
-        .padding(.horizontal,
-                 16)
-        .padding(.bottom,
-                 16)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 16)
     }
 
     private var descriptionSection: some View {
-        VStack(alignment: .leading,
-               spacing: 8)
-        {
+        VStack(alignment: .leading, spacing: 8) {
             Text("Description")
                 .font(.subheadline.weight(.semibold))
 
@@ -127,16 +98,13 @@ struct CategoryRow: View {
             } else {
                 Text(category.note)
                     .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity,
-                           alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }
 
     private var subcategoriesSection: some View {
-        VStack(alignment: .leading,
-               spacing: 10)
-        {
+        VStack(alignment: .leading, spacing: 10) {
             Text("Subcategories")
                 .font(.subheadline.weight(.semibold))
 
@@ -144,12 +112,8 @@ struct CategoryRow: View {
                 Text("None")
                     .foregroundStyle(.secondary)
             } else {
-                FlowLayout(horizontalSpacing: 6,
-                           verticalSpacing: 6)
-                {
-                    ForEach(subcategories) { subcategory in
-                        Chip(subcategory.name)
-                    }
+                FlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
+                    ForEach(subcategories) { subcategory in Chip(subcategory.name) }
                 }
             }
         }
@@ -159,20 +123,14 @@ struct CategoryRow: View {
 
     private var actions: some View {
         HStack(spacing: 12) {
-            Button {
-                onEdit()
-            } label: {
-                Label("Edit",
-                      systemImage: "pencil")
+            Button { onEdit() } label: {
+                Label("Edit", systemImage: "pencil")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
 
-            Button(role: .destructive) {
-                onDelete()
-            } label: {
-                Label("Delete",
-                      systemImage: "trash")
+            Button(role: .destructive) { onDelete() } label: {
+                Label("Delete", systemImage: "trash")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)

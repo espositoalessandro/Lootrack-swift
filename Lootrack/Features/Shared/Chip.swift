@@ -13,8 +13,7 @@ struct Chip: View {
          leadingSystemImage: String? = nil,
          trailingSystemImage: String? = nil,
          fill: AnyShapeStyle = AnyShapeStyle(.quaternary),
-         action: (() -> Void)? = nil)
-    {
+         action: (() -> Void)? = nil) {
         self.text = text
         self.leadingSystemImage = leadingSystemImage
         self.trailingSystemImage = trailingSystemImage
@@ -24,10 +23,8 @@ struct Chip: View {
 
     var body: some View {
         if let action {
-            Button(action: action) {
-                content
-            }
-            .buttonStyle(.plain)
+            Button(action: action) { content }
+                .buttonStyle(.plain)
         } else {
             content
         }
@@ -49,13 +46,10 @@ struct Chip: View {
             }
         }
         .font(.subheadline)
-        .padding(.horizontal,
-                 10)
-        .padding(.vertical,
-                 5)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
         .foregroundStyle(.primary)
-        .background(fill,
-                    in: Capsule())
+        .background(fill, in: Capsule())
         .contentShape(Capsule())
     }
 }

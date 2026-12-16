@@ -1,10 +1,7 @@
 import Foundation
 import SwiftData
 
-nonisolated struct SyncMetadata:
-    Codable,
-    Equatable
-{
+nonisolated struct SyncMetadata: Codable, Equatable {
     let revision: Int
     let lastMutationId: UUID?
 }
@@ -22,9 +19,7 @@ nonisolated struct LocalSyncChanges {
     let mutationIdsToAcknowledge: [UUID]
 }
 
-nonisolated enum LocalSyncStoreError:
-    Error
-{
+nonisolated enum LocalSyncStoreError: Error {
     case duplicateRemoteRecord(SyncEntityKey)
 
     case invalidRemoteUpsert(SyncEntityKey)
@@ -41,212 +36,114 @@ final class LocalSyncStore {
     private let modelContext: ModelContext
     private let tagService: TagService
 
-    init(modelContext: ModelContext,
-         tagService: TagService)
-    {
-        self.modelContext =
-            modelContext
-        self.tagService =
-            tagService
+    init(modelContext: ModelContext, tagService: TagService) {
+        self.modelContext = modelContext
+        self.tagService = tagService
     }
 
     func getSnapshot() throws -> LocalSyncSnapshot {
-        let transactions =
-            try modelContext.fetch(FetchDescriptor<Transaction>())
+        let transactions = try modelContext.fetch(FetchDescriptor<Transaction>())
 
-        let categories =
-            try modelContext.fetch(FetchDescriptor<Category>())
+        let categories = try modelContext.fetch(FetchDescriptor<Category>())
 
-        let subcategories =
-            try modelContext.fetch(FetchDescriptor<Subcategory>())
+        let subcategories = try modelContext.fetch(FetchDescriptor<Subcategory>())
 
-        let states =
-            try modelContext.fetch(FetchDescriptor<EntitySyncState>())
+        let states = try modelContext.fetch(FetchDescriptor<EntitySyncState>())
 
-        let mutations =
-            try modelContext.fetch(MutationQueries
-                .pendingByOldest)
+        let mutations = try modelContext.fetch(MutationQueries.pendingByOldest)
 
         let metadata = Dictionary(uniqueKeysWithValues:
             states.map { state in
-                (state.key,
-                 SyncMetadata(revision:
-                     state.revision,
-                     lastMutationId:
-                     state
-                         .lastMutationId))
+                (state.key, SyncMetadata(revision: state.revision, lastMutationId: state.lastMutationId))
             })
 
-        return LocalSyncSnapshot(transactions:
-            transactions.map(TransactionDTO.init),
-            categories:
-            categories.map(CategoryDTO.init),
-            subcategories:
-            subcategories.map(SubcategoryDTO.init),
-            metadata: metadata,
-            mutations:
-            mutations.map(MutationDTO.init))
+        return LocalSyncSnapshot(transactions: transactions.map(TransactionDTO.init),
+                                 categories: categories.map(CategoryDTO.init),
+                                 subcategories: subcategories.map(SubcategoryDTO.init),
+                                 metadata: metadata,
+                                 mutations: mutations.map(MutationDTO.init))
     }
 
     func remoteSnapshotForReset() throws -> RemoteSyncSnapshot {
-        let snapshot =
-            try getSnapshot()
+        let snapshot = try getSnapshot()
 
-        guard snapshot.mutations.isEmpty
-        else {
-            throw LocalSyncStoreError
-                .pendingMutations
+        guard snapshot.mutations.isEmpty else {
+            throw LocalSyncStoreError.pendingMutations
         }
 
-        let payloads =
-            snapshot.transactions.map {
-                EntitySnapshot.transaction($0)
-            }
-            + snapshot.categories.map {
-                EntitySnapshot.category($0)
-            }
-            + snapshot.subcategories.map {
-                EntitySnapshot.subcategory($0)
-            }
+        let payloads = snapshot.transactions.map { EntitySnapshot.transaction($0) }
+            + snapshot.categories.map { EntitySnapshot.category($0) }
+            + snapshot.subcategories.map { EntitySnapshot.subcategory($0) }
 
-        let records =
-            try payloads.map { payload in
-                let key =
-                    payload.key
+        let records = try payloads.map { payload in
+            let key = payload.key
 
-                guard let metadata =
-                    snapshot.metadata[key],
-                    let mutationId =
-                    metadata.lastMutationId
-                else {
-                    throw LocalSyncStoreError
-                        .missingSyncMetadata(key)
-                }
-
-                return RemoteSyncRecord(operation:
-                    operation(for: payload),
-                    revision:
-                    metadata.revision,
-                    mutationId:
-                    mutationId,
-                    payload:
-                    payload)
+            guard let metadata = snapshot.metadata[key], let mutationId = metadata.lastMutationId else {
+                throw LocalSyncStoreError.missingSyncMetadata(key)
             }
 
-        return RemoteSyncSnapshot(records:
-            records)
+            return RemoteSyncRecord(operation: operation(for: payload),
+                                    revision: metadata.revision,
+                                    mutationId: mutationId,
+                                    payload: payload)
+        }
+
+        return RemoteSyncSnapshot(records: records)
     }
 
     func applyChanges(_ changes: LocalSyncChanges) throws {
-        let mutations =
-            try modelContext.fetch(MutationQueries
-                .pendingByOldest)
+        let mutations = try modelContext.fetch(MutationQueries.pendingByOldest)
 
-        let mutationIdsToAcknowledge =
-            Set(changes
-                .mutationIdsToAcknowledge)
+        let mutationIdsToAcknowledge = Set(changes.mutationIdsToAcknowledge)
 
-        let remainingMutations =
-            mutations.filter {
-                mutation in
-                !mutationIdsToAcknowledge
-                    .contains(mutation.id)
-            }
+        let remainingMutations = mutations.filter { mutation in !mutationIdsToAcknowledge.contains(mutation.id) }
 
-        let pendingEntityKeys =
-            Set(remainingMutations.map {
-                mutation in
-                mutation.payload.key
-            })
+        let pendingEntityKeys = Set(remainingMutations.map { mutation in mutation.payload.key })
 
-        let remoteRecordsToApply =
-            try buildApplyPlan(remoteRecords:
-                changes
-                    .remoteRecords,
-                pendingEntityKeys:
-                pendingEntityKeys)
+        let remoteRecordsToApply = try buildApplyPlan(
+            remoteRecords: changes.remoteRecords, pendingEntityKeys: pendingEntityKeys
+        )
 
-        let transactions =
-            try modelContext.fetch(FetchDescriptor<Transaction>())
+        let transactions = try modelContext.fetch(FetchDescriptor<Transaction>())
 
-        let categories =
-            try modelContext.fetch(FetchDescriptor<Category>())
+        let categories = try modelContext.fetch(FetchDescriptor<Category>())
 
-        let subcategories =
-            try modelContext.fetch(FetchDescriptor<Subcategory>())
+        let subcategories = try modelContext.fetch(FetchDescriptor<Subcategory>())
 
-        let states =
-            try modelContext.fetch(FetchDescriptor<EntitySyncState>())
+        let states = try modelContext.fetch(FetchDescriptor<EntitySyncState>())
 
-        var transactionsById =
-            Dictionary(uniqueKeysWithValues:
-                transactions.map {
-                    transaction in
-                    (transaction.id,
-                     transaction)
-                })
+        var transactionsById = Dictionary(uniqueKeysWithValues:
+            transactions.map { transaction in (transaction.id, transaction) })
 
-        var categoriesById =
-            Dictionary(uniqueKeysWithValues:
-                categories.map {
-                    category in
-                    (category.id,
-                     category)
-                })
+        var categoriesById = Dictionary(uniqueKeysWithValues: categories.map { category in (category.id, category) })
 
-        var subcategoriesById =
-            Dictionary(uniqueKeysWithValues:
-                subcategories.map {
-                    subcategory in
-                    (subcategory.id,
-                     subcategory)
-                })
+        var subcategoriesById = Dictionary(uniqueKeysWithValues:
+            subcategories.map { subcategory in (subcategory.id, subcategory) })
 
-        var statesByKey =
-            Dictionary(uniqueKeysWithValues:
-                states.map { state in
-                    (state.key,
-                     state)
-                })
+        var statesByKey = Dictionary(uniqueKeysWithValues: states.map { state in (state.key, state) })
 
         try modelContext.transaction {
-            for mutation in mutations
-                where
-                mutationIdsToAcknowledge
-                .contains(mutation.id)
-            {
+            for mutation in mutations where mutationIdsToAcknowledge.contains(mutation.id) {
                 modelContext.delete(mutation)
             }
 
-            for record
-                in remoteRecordsToApply
-            {
+            for record in remoteRecordsToApply {
                 switch record.payload {
                 case let .transaction(snapshot):
-                    apply(snapshot,
-                          transactionsById:
-                          &transactionsById)
+                    apply(snapshot, transactionsById: &transactionsById)
 
                 case let .category(snapshot):
-                    apply(snapshot,
-                          categoriesById:
-                          &categoriesById)
+                    apply(snapshot, categoriesById: &categoriesById)
 
                 case let .subcategory(snapshot):
-                    apply(snapshot,
-                          subcategoriesById:
-                          &subcategoriesById)
+                    apply(snapshot, subcategoriesById: &subcategoriesById)
                 }
 
-                applyMetadata(record,
-                              statesByKey:
-                              &statesByKey)
+                applyMetadata(record, statesByKey: &statesByKey)
             }
         }
 
-        if remoteRecordsToApply.contains(where: {
-            $0.entityType == .transaction
-        }) {
+        if remoteRecordsToApply.contains(where: { $0.entityType == .transaction }) {
             tagService.rebuild()
         }
     }
@@ -254,30 +151,21 @@ final class LocalSyncStore {
     private func buildApplyPlan(remoteRecords:
         [RemoteSyncRecord],
         pendingEntityKeys:
-        Set<SyncEntityKey>) throws -> [RemoteSyncRecord]
-    {
-        var foundRemoteRecords =
-            Set<SyncEntityKey>()
+        Set<SyncEntityKey>) throws -> [RemoteSyncRecord] {
+        var foundRemoteRecords = Set<SyncEntityKey>()
 
         var recordsToApply: [RemoteSyncRecord] = []
 
         for record in remoteRecords {
             let key = record.id
 
-            guard foundRemoteRecords
-                .insert(key)
-                .inserted
-            else {
-                throw
-                    LocalSyncStoreError
-                    .duplicateRemoteRecord(key)
+            guard foundRemoteRecords.insert(key).inserted else {
+                throw LocalSyncStoreError.duplicateRemoteRecord(key)
             }
 
             try validate(record)
 
-            guard !pendingEntityKeys
-                .contains(key)
-            else {
+            guard !pendingEntityKeys.contains(key) else {
                 continue
             }
 
@@ -302,71 +190,49 @@ final class LocalSyncStore {
         switch record.operation {
         case .upsert:
             guard deletedAt == nil else {
-                throw
-                    LocalSyncStoreError
-                    .invalidRemoteUpsert(record.id)
+                throw LocalSyncStoreError.invalidRemoteUpsert(record.id)
             }
 
         case .delete:
             guard deletedAt != nil else {
-                throw
-                    LocalSyncStoreError
-                    .invalidRemoteDelete(record.id)
+                throw LocalSyncStoreError.invalidRemoteDelete(record.id)
             }
         }
     }
 
-    private func apply(_ snapshot: TransactionDTO,
-                       transactionsById:
-                       inout [UUID: Transaction])
-    {
-        if let transaction =
-            transactionsById[snapshot.id]
-        {
+    private func apply(_ snapshot: TransactionDTO, transactionsById: inout [UUID: Transaction]) {
+        if let transaction = transactionsById[snapshot.id] {
             transaction.apply(snapshot)
             return
         }
 
-        let transaction =
-            Transaction(snapshot)
+        let transaction = Transaction(snapshot)
 
         modelContext.insert(transaction)
 
         transactionsById[snapshot.id] = transaction
     }
 
-    private func apply(_ snapshot: CategoryDTO,
-                       categoriesById:
-                       inout [UUID: Category])
-    {
-        if let category =
-            categoriesById[snapshot.id]
-        {
+    private func apply(_ snapshot: CategoryDTO, categoriesById: inout [UUID: Category]) {
+        if let category = categoriesById[snapshot.id] {
             category.apply(snapshot)
             return
         }
 
-        let category =
-            Category(snapshot)
+        let category = Category(snapshot)
 
         modelContext.insert(category)
 
         categoriesById[snapshot.id] = category
     }
 
-    private func apply(_ snapshot: SubcategoryDTO,
-                       subcategoriesById:
-                       inout [UUID: Subcategory])
-    {
-        if let subcategory =
-            subcategoriesById[snapshot.id]
-        {
+    private func apply(_ snapshot: SubcategoryDTO, subcategoriesById: inout [UUID: Subcategory]) {
+        if let subcategory = subcategoriesById[snapshot.id] {
             subcategory.apply(snapshot)
             return
         }
 
-        let subcategory =
-            Subcategory(snapshot)
+        let subcategory = Subcategory(snapshot)
 
         modelContext.insert(subcategory)
 
@@ -376,47 +242,28 @@ final class LocalSyncStore {
     private func operation(for snapshot: EntitySnapshot) -> SyncOperation {
         switch snapshot {
         case let .transaction(transaction):
-            transaction.deletedAt == nil
-                ? .upsert
-                : .delete
+            transaction.deletedAt == nil ? .upsert : .delete
 
         case let .category(category):
-            category.deletedAt == nil
-                ? .upsert
-                : .delete
+            category.deletedAt == nil ? .upsert : .delete
 
         case let .subcategory(subcategory):
-            subcategory.deletedAt == nil
-                ? .upsert
-                : .delete
+            subcategory.deletedAt == nil ? .upsert : .delete
         }
     }
 
-    private func applyMetadata(_ record: RemoteSyncRecord,
-                               statesByKey:
-                               inout [SyncEntityKey:
-                                   EntitySyncState])
-    {
+    private func applyMetadata(_ record: RemoteSyncRecord, statesByKey: inout [SyncEntityKey: EntitySyncState]) {
         let key = record.id
 
-        if let state =
-            statesByKey[key]
-        {
-            state.revision =
-                record.revision
+        if let state = statesByKey[key] {
+            state.revision = record.revision
 
-            state.lastMutationId =
-                record.mutationId
+            state.lastMutationId = record.mutationId
 
             return
         }
 
-        let state =
-            EntitySyncState(key: key,
-                            lastMutationId:
-                            record.mutationId,
-                            revision:
-                            record.revision)
+        let state = EntitySyncState(key: key, lastMutationId: record.mutationId, revision: record.revision)
 
         modelContext.insert(state)
         statesByKey[key] = state

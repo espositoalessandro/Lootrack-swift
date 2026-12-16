@@ -4,14 +4,10 @@
     import SwiftData
 
     @MainActor
-    final class SwiftDataDebugLogger:
-        NSObject
-    {
-        static let shared =
-            SwiftDataDebugLogger()
+    final class SwiftDataDebugLogger: NSObject {
+        static let shared = SwiftDataDebugLogger()
 
-        private var installed =
-            false
+        private var installed = false
 
         override private init() {
             super.init()
@@ -25,67 +21,39 @@
             installed = true
 
             NotificationCenter.default
-                .addObserver(self,
-                             selector:
-                             #selector(willSave(_:)),
-                             name:
-                             ModelContext
-                                 .willSave,
-                             object: context)
+                .addObserver(self, selector: #selector(willSave(_:)), name: ModelContext.willSave, object: context)
 
             NotificationCenter.default
-                .addObserver(self,
-                             selector:
-                             #selector(didSave(_:)),
-                             name:
-                             ModelContext
-                                 .didSave,
-                             object: context)
+                .addObserver(self, selector: #selector(didSave(_:)), name: ModelContext.didSave, object: context)
 
             print("🗄️ SwiftData debugger installed")
         }
 
         @objc
-        private func willSave(_ notification:
-            Notification)
-        {
-            guard let context =
-                notification.object
-                    as? ModelContext
-            else {
+        private func willSave(_ notification: Notification) {
+            guard let context = notification.object as? ModelContext else {
                 return
             }
 
             print("")
             print("🟡 ───── SwiftData WILL SAVE ─────")
 
-            log(context
-                .insertedModelsArray,
-                prefix: "➕ INSERT")
+            log(context.insertedModelsArray, prefix: "➕ INSERT")
 
-            log(context
-                .changedModelsArray,
-                prefix: "✏️ UPDATE")
+            log(context.changedModelsArray, prefix: "✏️ UPDATE")
 
-            log(context
-                .deletedModelsArray,
-                prefix: "🗑️ DELETE")
+            log(context.deletedModelsArray, prefix: "🗑️ DELETE")
 
             print("─────────────────────────────────")
         }
 
         @objc
-        private func didSave(_ notification:
-            Notification)
-        {
+        private func didSave(_ notification: Notification) {
             print("🟢 SwiftData DID SAVE")
             print("")
         }
 
-        private func log(_ models:
-            [any PersistentModel],
-            prefix: String)
-        {
+        private func log(_ models: [any PersistentModel], prefix: String) {
             guard !models.isEmpty else {
                 return
             }
@@ -97,12 +65,9 @@
             }
         }
 
-        private func describe(_ model:
-            any PersistentModel) -> String
-        {
+        private func describe(_ model: any PersistentModel) -> String {
             switch model {
-            case let transaction
-                 as Transaction:
+            case let transaction as Transaction:
                 """
                 Transaction(
                     id: \(transaction.id),
@@ -118,8 +83,7 @@
                 )
                 """
 
-            case let category
-                 as Category:
+            case let category as Category:
                 """
                 Category(
                     id: \(category.id),
@@ -129,8 +93,7 @@
                 )
                 """
 
-            case let subcategory
-                 as Subcategory:
+            case let subcategory as Subcategory:
                 """
                 Subcategory(
                     id: \(subcategory.id),
@@ -140,16 +103,14 @@
                 )
                 """
 
-            case let tag
-                 as Tag:
+            case let tag as Tag:
                 """
                 Tag(
                     name: "\(tag.name)"
                 )
                 """
 
-            case let mutation
-                 as Mutation:
+            case let mutation as Mutation:
                 """
                 Mutation(
                     id: \(mutation.id),
@@ -159,8 +120,7 @@
                 )
                 """
 
-            case let state
-                 as EntitySyncState:
+            case let state as EntitySyncState:
                 """
                 EntitySyncState(
                     entityId: \(state.entityId),

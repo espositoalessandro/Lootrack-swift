@@ -12,10 +12,7 @@ struct TagInput: View {
     @FocusState
     private var isFocused: Bool
 
-    init(tags: Binding<[String]>,
-         availableTags: [Tag],
-         onNeedsVisibility: @escaping () -> Void = {})
-    {
+    init(tags: Binding<[String]>, availableTags: [Tag], onNeedsVisibility: @escaping () -> Void = {}) {
         _tags = tags
         self.availableTags = availableTags
         self.onNeedsVisibility = onNeedsVisibility
@@ -30,58 +27,35 @@ struct TagInput: View {
         let selectedTags = Set(tags)
 
         return availableTags.filter { tag in
-            !selectedTags.contains(tag.name)
-                && (query.isEmpty || tag.name.localizedCaseInsensitiveContains(query))
+            !selectedTags.contains(tag.name) && (query.isEmpty || tag.name.localizedCaseInsensitiveContains(query))
         }
     }
 
     var body: some View {
         let visibleSuggestions = suggestions
 
-        VStack(alignment: .leading,
-               spacing: 10)
-        {
+        VStack(alignment: .leading, spacing: 10) {
             FlowLayout {
-                ForEach(tags,
-                        id: \.self)
-                { tag in
-                    Chip(tag,
-                         trailingSystemImage:
-                         "xmark.circle.fill")
-                    {
-                        removeTag(tag)
-                    }
+                ForEach(tags, id: \.self) { tag in
+                    Chip(tag, trailingSystemImage: "xmark.circle.fill") { removeTag(tag) }
                 }
 
-                TextField("Add tag",
-                          text: $input)
-                    .frame(minWidth: 90,
-                           idealWidth: 120,
-                           maxWidth: 150)
-                    .padding(.vertical,
-                             4)
+                TextField("Add tag", text: $input)
+                    .frame(minWidth: 90, idealWidth: 120, maxWidth: 150)
+                    .padding(.vertical, 4)
                     .focused($isFocused)
                     .textInputAutocapitalization(.words)
                     .autocorrectionDisabled()
                     .submitLabel(.done)
-                    .onChange(of: input) {
-                        inputDidChange()
-                    }
-                    .onSubmit {
-                        submit()
-                    }
+                    .onChange(of: input) { inputDidChange() }
+                    .onSubmit { submit() }
             }
 
             if !visibleSuggestions.isEmpty {
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 8) {
-                        ForEach(visibleSuggestions,
-                                id: \.name)
-                        { tag in
-                            Chip(tag.name,
-                                 leadingSystemImage:
-                                 "tag")
-                            {
+                        ForEach(visibleSuggestions, id: \.name) { tag in
+                            Chip(tag.name, leadingSystemImage: "tag") {
                                 addTag(tag.name)
 
                                 input = ""
@@ -112,9 +86,7 @@ struct TagInput: View {
             }
         }
         .onChange(of: visibleSuggestions.count) {
-            guard isFocused,
-                  !visibleSuggestions.isEmpty
-            else {
+            guard isFocused, !visibleSuggestions.isEmpty else {
                 return
             }
 
@@ -125,8 +97,7 @@ struct TagInput: View {
     // MARK: - Input
 
     private func inputDidChange() {
-        guard input.contains(where: \.isWhitespace)
-        else {
+        guard input.contains(where: \.isWhitespace) else {
             return
         }
 
@@ -175,9 +146,7 @@ struct TagInput: View {
     }
 
     private func removeTag(_ tag: String) {
-        tags.removeAll {
-            $0 == tag
-        }
+        tags.removeAll { $0 == tag }
 
         restoreFocus()
     }

@@ -7,13 +7,11 @@ enum MutationQueries {
         let entityType = key.type
 
         return FetchDescriptor(predicate: #Predicate<EntitySyncState> { state in
-            state.entityId == entityId
-                && state.entityType == entityType
+            state.entityId == entityId && state.entityType == entityType
         })
     }
 
     static var pendingByOldest: FetchDescriptor<Mutation> {
-        FetchDescriptor(sortBy: [SortDescriptor(\Mutation.createdAt,
-                                                order: .forward)])
+        FetchDescriptor(sortBy: [SortDescriptor(\Mutation.createdAt, order: .forward)])
     }
 }

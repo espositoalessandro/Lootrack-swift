@@ -4,21 +4,15 @@ struct SettingsView: View {
     var body: some View {
         List {
             Section {
-                NavigationLink {
-                    GeneralSettingsView()
-                } label: {
+                NavigationLink { GeneralSettingsView() } label: {
                     Label("General", systemImage: "gearshape")
                 }
 
-                NavigationLink {
-                    SyncSettingsView()
-                } label: {
+                NavigationLink { SyncSettingsView() } label: {
                     Label("Sync", systemImage: "arrow.triangle.2.circlepath")
                 }
 
-                NavigationLink {
-                    LocalIntelligenceSettingsView()
-                } label: {
+                NavigationLink { LocalIntelligenceSettingsView() } label: {
                     Label("Local Intelligence", systemImage: "sparkles")
                 }
             }

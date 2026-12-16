@@ -63,54 +63,30 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            Tab(
-                "Dashboard",
-                systemImage: "rectangle.3.group",
-                value: AppTab.dashboard
-            ) {
+            Tab("Dashboard", systemImage: "rectangle.3.group", value: AppTab.dashboard) {
                 NavigationStack {
                     Dashboard()
-                        .toolbar {
-                            appToolbar
-                        }
+                        .toolbar { appToolbar }
                 }
             }
 
-            Tab(
-                "Transactions",
-                systemImage: "list.bullet",
-                value: AppTab.transactions
-            ) {
+            Tab("Transactions", systemImage: "list.bullet", value: AppTab.transactions) {
                 NavigationStack {
                     TransactionListView()
-                        .toolbar {
-                            appToolbar
-                        }
+                        .toolbar { appToolbar }
                 }
             }
 
-            Tab(
-                "Categories",
-                systemImage: "square.grid.2x2",
-                value: AppTab.categories
-            ) {
+            Tab("Categories", systemImage: "square.grid.2x2", value: AppTab.categories) {
                 NavigationStack {
                     CategoryListView()
-                        .toolbar {
-                            appToolbar
-                        }
+                        .toolbar { appToolbar }
                 }
             }
-            Tab(
-                "Settings",
-                systemImage: "gear",
-                value: AppTab.settings
-            ) {
+            Tab("Settings", systemImage: "gear", value: AppTab.settings) {
                 NavigationStack {
                     SettingsView()
-                        .toolbar {
-                            appToolbar
-                        }
+                        .toolbar { appToolbar }
                 }
             }
         }
@@ -121,16 +97,11 @@ struct RootView: View {
             }
         }
         .sheet(isPresented: $isSyncPresented) {
-            NavigationStack {
-                SyncView()
-            }
+            NavigationStack { SyncView() }
         }
         .background {
             UndoResponderView()
-                .frame(
-                    width: 0,
-                    height: 0
-                )
+                .frame(width: 0, height: 0)
         }
         .onChange(of: networkMonitor.status) { oldStatus, newStatus in
             if newStatus == .offline {
@@ -148,20 +119,14 @@ struct RootView: View {
                 return
             }
 
-            Task {
-                await syncCoordinator.synchronize(
-                    trigger: .connectivityRestored
-                )
-            }
+            Task { await syncCoordinator.synchronize(trigger: .connectivityRestored) }
         }
         .task(id: automaticSyncTaskID) {
             guard automaticSyncTaskID.isActive, automaticSyncTaskID.isEnabled else {
                 return
             }
 
-            await syncCoordinator.runForegroundAutomaticSync(
-                interval: settings.syncInterval.duration
-            )
+            await syncCoordinator.runForegroundAutomaticSync(interval: settings.syncInterval.duration)
         }
         .task(id: showOnlineStatus) {
             guard showOnlineStatus else {
@@ -181,9 +146,7 @@ struct RootView: View {
     @ToolbarContentBuilder
     private var appToolbar: some ToolbarContent {
         if networkMonitor.status == .offline || showOnlineStatus {
-            ToolbarItem(placement: .principal) {
-                connectivityStatusLabel
-            }
+            ToolbarItem(placement: .principal) { connectivityStatusLabel }
         }
 
         let conflictCount = syncCoordinator.conflicts.count
@@ -197,9 +160,7 @@ struct RootView: View {
     }
 
     private func syncStatusButton(count: Int, hasConflicts: Bool) -> some View {
-        Button {
-            isSyncPresented = true
-        } label: {
+        Button { isSyncPresented = true } label: {
             Image(systemName: hasConflicts ? "exclamationmark.triangle.fill" : "arrow.triangle.2.circlepath")
                 .overlay(alignment: .topTrailing) {
                     Text(count > 99 ? "99+" : "\(count)")
@@ -234,9 +195,7 @@ struct RootView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
 
-            Button {
-                syncCoordinator.dismissSynchronizationError()
-            } label: {
+            Button { syncCoordinator.dismissSynchronizationError() } label: {
                 Label("Close", systemImage: "xmark")
                     .labelStyle(.iconOnly)
                     .frame(minWidth: 44, minHeight: 44)

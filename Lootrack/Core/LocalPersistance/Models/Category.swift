@@ -20,8 +20,7 @@ final class Category: Entity {
          deletedAt: Date? = nil,
          type: TransactionType,
          name: String,
-         note: String = "")
-    {
+         note: String = "") {
         self.id = id
 
         self.createdAt = createdAt
@@ -96,51 +95,36 @@ nonisolated extension CategoryDTO {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
 
-        id = try container.decode(UUID.self,
-                                  forKey: .id)
+        id = try container.decode(UUID.self, forKey: .id)
 
-        createdAt = try container.decode(Date.self,
-                                         forKey: .createdAt)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
 
-        updatedAt = try container.decode(Date.self,
-                                         forKey: .updatedAt)
+        updatedAt = try container.decode(Date.self, forKey: .updatedAt)
 
-        deletedAt = try container.decodeIfPresent(Date.self,
-                                                  forKey: .deletedAt)
+        deletedAt = try container.decodeIfPresent(Date.self, forKey: .deletedAt)
 
-        type = try container.decode(TransactionType.self,
-                                    forKey: .type)
+        type = try container.decode(TransactionType.self, forKey: .type)
 
-        name = try container.decode(String.self,
-                                    forKey: .name)
+        name = try container.decode(String.self, forKey: .name)
 
-        note =
-            try container.decodeIfPresent(String.self,
-                                          forKey: .note) ?? ""
+        note = try container.decodeIfPresent(String.self, forKey: .note) ?? ""
     }
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
 
-        try container.encode(id,
-                             forKey: .id)
+        try container.encode(id, forKey: .id)
 
-        try container.encode(createdAt,
-                             forKey: .createdAt)
+        try container.encode(createdAt, forKey: .createdAt)
 
-        try container.encode(updatedAt,
-                             forKey: .updatedAt)
+        try container.encode(updatedAt, forKey: .updatedAt)
 
-        try container.encodeIfPresent(deletedAt,
-                                      forKey: .deletedAt)
+        try container.encodeIfPresent(deletedAt, forKey: .deletedAt)
 
-        try container.encode(type,
-                             forKey: .type)
+        try container.encode(type, forKey: .type)
 
-        try container.encode(name,
-                             forKey: .name)
+        try container.encode(name, forKey: .name)
 
-        try container.encode(note,
-                             forKey: .note)
+        try container.encode(note, forKey: .note)
     }
 }

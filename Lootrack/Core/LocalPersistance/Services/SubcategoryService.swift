@@ -42,9 +42,7 @@ final class SubcategoryService {
     private let modelContext: ModelContext
     private let mutationService: MutationService
 
-    init(modelContext: ModelContext,
-         mutationService: MutationService)
-    {
+    init(modelContext: ModelContext, mutationService: MutationService) {
         self.modelContext = modelContext
         self.mutationService = mutationService
     }
@@ -120,37 +118,25 @@ final class SubcategoryService {
                 throw SubcategoryServiceError.duplicateName
             }
 
-            result.append((id: item.id,
-                           name: name))
+            result.append((id: item.id, name: name))
         }
 
         return result
     }
 
-    private func create(id: UUID,
-                        categoryId: UUID,
-                        name: String) throws
-    {
+    private func create(id: UUID, categoryId: UUID, name: String) throws {
         let now = Date.now
 
-        let subcategory = Subcategory(id: id,
-                                      createdAt: now,
-                                      updatedAt: now,
-                                      categoryId: categoryId,
-                                      name: name)
+        let subcategory = Subcategory(id: id, createdAt: now, updatedAt: now, categoryId: categoryId, name: name)
 
         let snapshot = SubcategoryDTO(subcategory)
 
-        try mutationService.createMutation(from: nil,
-                                           to: .subcategory(snapshot),
-                                           .upsert)
+        try mutationService.createMutation(from: nil, to: .subcategory(snapshot), .upsert)
 
         modelContext.insert(subcategory)
     }
 
-    private func rename(_ subcategory: Subcategory,
-                        to name: String) throws
-    {
+    private func rename(_ subcategory: Subcategory, to name: String) throws {
         guard subcategory.name != name else {
             return
         }
@@ -165,9 +151,7 @@ final class SubcategoryService {
                                  categoryId: old.categoryId,
                                  name: name)
 
-        try mutationService.createMutation(from: .subcategory(old),
-                                           to: .subcategory(new),
-                                           .upsert)
+        try mutationService.createMutation(from: .subcategory(old), to: .subcategory(new), .upsert)
 
         subcategory.name = name
         subcategory.updatedAt = now
@@ -188,9 +172,7 @@ final class SubcategoryService {
                                      categoryId: old.categoryId,
                                      name: old.name)
 
-        try mutationService.createMutation(from: .subcategory(old),
-                                           to: .subcategory(deleted),
-                                           .delete)
+        try mutationService.createMutation(from: .subcategory(old), to: .subcategory(deleted), .delete)
 
         subcategory.deletedAt = now
         subcategory.updatedAt = now
@@ -201,18 +183,14 @@ final class SubcategoryService {
          * Transactions remain intact; only their optional
          * subcategory reference is removed.
          */
-        try clearTransactions(referencing: subcategory.id,
-                              at: now)
+        try clearTransactions(referencing: subcategory.id, at: now)
     }
 
-    private func clearTransactions(referencing subcategoryId: UUID,
-                                   at now: Date) throws
-    {
+    private func clearTransactions(referencing subcategoryId: UUID, at now: Date) throws {
         let id = subcategoryId
 
         let transactions = try modelContext.fetch(FetchDescriptor<Transaction>(predicate:
-            #Predicate<Transaction> {
-                transaction in
+            #Predicate<Transaction> { transaction in
 
                 transaction.subcategoryId == id
             }))
@@ -235,9 +213,7 @@ final class SubcategoryService {
 
             try mutationService.createMutation(from: .transaction(old),
                                                to: .transaction(updated),
-                                               old.deletedAt == nil
-                                                   ? .upsert
-                                                   : .delete)
+                                               old.deletedAt == nil ? .upsert : .delete)
 
             transaction.subcategoryId = nil
             transaction.updatedAt = now
@@ -245,8 +221,7 @@ final class SubcategoryService {
     }
 
     private func normalizedName(_ name: String) -> String {
-        name
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
     }
 }

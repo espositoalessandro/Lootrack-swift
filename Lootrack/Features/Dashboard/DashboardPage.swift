@@ -39,10 +39,8 @@ struct Dashboard: View {
                     ContentUnavailableView {
                         Label("No Dashboard Widgets", systemImage: "rectangle.3.group")
                     } actions: {
-                        Button("Add Widget") {
-                            isWidgetPickerPresented = true
-                        }
-                        .buttonStyle(.borderedProminent)
+                        Button("Add Widget") { isWidgetPickerPresented = true }
+                            .buttonStyle(.borderedProminent)
                     }
                     .padding(.top, 40)
                 } else {
@@ -52,22 +50,16 @@ struct Dashboard: View {
                                 .contextMenu {
                                     switch widget {
                                     case .builtIn(let builtIn, _):
-                                        Button {
-                                            dateRangeWidget = builtIn
-                                        } label: {
+                                        Button { dateRangeWidget = builtIn } label: {
                                             Label("Custom Data Range", systemImage: "calendar")
                                         }
                                     case .custom(let definition):
-                                        Button {
-                                            widgetEditor = .edit(definition)
-                                        } label: {
+                                        Button { widgetEditor = .edit(definition) } label: {
                                             Label("Edit Widget", systemImage: "pencil")
                                         }
                                     }
 
-                                    Button {
-                                        removeWidget(widget)
-                                    } label: {
+                                    Button { removeWidget(widget) } label: {
                                         Label("Remove from Dashboard", systemImage: "minus.circle")
                                     }
 
@@ -75,9 +67,7 @@ struct Dashboard: View {
                                         Button(role: .destructive) {
                                             widgetToDelete = definition
                                             showDeleteConfirmation = true
-                                        } label: {
-                                            Label("Delete Widget", systemImage: "trash")
-                                        }
+                                        } label: { Label("Delete Widget", systemImage: "trash") }
                                     }
                                 }
                                 .draggable(DashboardWidgetDrag(widgetID: widget.id))
@@ -97,12 +87,8 @@ struct Dashboard: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    isWidgetPickerPresented = true
-                } label: {
-                    Image(systemName: "plus")
-                }
-                .accessibilityLabel("Add Widget")
+                Button { isWidgetPickerPresented = true } label: { Image(systemName: "plus") }
+                    .accessibilityLabel("Add Widget")
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -152,8 +138,7 @@ struct Dashboard: View {
         .confirmationDialog("Delete Widget?",
                             isPresented: $showDeleteConfirmation,
                             titleVisibility: .visible,
-                            presenting: widgetToDelete)
-        { definition in
+                            presenting: widgetToDelete) { definition in
             Button("Delete Widget", role: .destructive) {
                 do {
                     try deleteWidget(definition)
@@ -168,9 +153,7 @@ struct Dashboard: View {
         }
         .alert("Dashboard Change Failed", isPresented: $showSaveError) {
             Button("OK", role: .cancel) {}
-        } message: {
-            Text("The dashboard change could not be saved. Try again.")
-        }
+        } message: { Text("The dashboard change could not be saved. Try again.") }
     }
 
     private func dashboardTitle(currency: Currency, currencies: [Currency]) -> some View {
@@ -235,9 +218,7 @@ struct Dashboard: View {
         }
 
         do {
-            try modelContext.transaction {
-                record.builtInDateRange = range
-            }
+            try modelContext.transaction { record.builtInDateRange = range }
         } catch {
             modelContext.rollback()
             throw error
@@ -266,8 +247,7 @@ struct Dashboard: View {
     private func deleteWidget(_ definition: DashboardWidgetDefinition) throws {
         let id = definition.id.uuidString
         guard let record = records.first(where: { $0.id == id }),
-              case .custom? = record.widget
-        else { throw DashboardWidgetLibraryError.invalidWidget }
+              case .custom? = record.widget else { throw DashboardWidgetLibraryError.invalidWidget }
 
         do {
             try withAnimation {
@@ -288,8 +268,7 @@ struct Dashboard: View {
     private func moveWidget(_ sourceID: String, to targetID: String) {
         guard let source = placements.firstIndex(where: { $0.widgetID == sourceID }),
               let target = placements.firstIndex(where: { $0.widgetID == targetID }),
-              source != target
-        else { return }
+              source != target else { return }
 
         var reordered = placements
         let moved = reordered.remove(at: source)

@@ -13,16 +13,12 @@ struct AddCategoryView: View {
                 .navigationTitle("New Category")
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") {
-                            dismiss()
-                        }
+                        Button("Cancel") { dismiss() }
                     }
 
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Save") {
-                            save()
-                        }
-                        .disabled(draft.name.isEmpty)
+                        Button("Save") { save() }
+                            .disabled(draft.name.isEmpty)
                     }
                 }
         }

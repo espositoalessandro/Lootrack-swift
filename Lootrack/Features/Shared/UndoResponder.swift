@@ -6,9 +6,7 @@ struct UndoResponderView: UIViewControllerRepresentable {
         UndoResponderViewController()
     }
 
-    func updateUIViewController(_ uiViewController: UndoResponderViewController,
-                                context _: Context)
-    {
+    func updateUIViewController(_ uiViewController: UndoResponderViewController, context _: Context) {
         /*
          * Don't steal focus from TextFields, search,
          * sheets, etc.
@@ -32,8 +30,7 @@ final class UndoResponderViewController: UIViewController {
     }
 
     override var undoManager: UndoManager? {
-        view.window?.undoManager
-            ?? super.undoManager
+        view.window?.undoManager ?? super.undoManager
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -53,14 +50,10 @@ extension UIResponder {
     }
 
     static var currentFirstResponder:
-        UIResponder?
-    {
+        UIResponder? {
         capturedFirstResponder = nil
 
-        UIApplication.shared.sendAction(#selector(captureFirstResponder(_:)),
-                                        to: nil,
-                                        from: nil,
-                                        for: nil)
+        UIApplication.shared.sendAction(#selector(captureFirstResponder(_:)), to: nil, from: nil, for: nil)
 
         return capturedFirstResponder
     }

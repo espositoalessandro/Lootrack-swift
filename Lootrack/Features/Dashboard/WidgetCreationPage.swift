@@ -67,16 +67,12 @@ struct WidgetCreationPage: View {
     var body: some View {
         Form {
             Section {
-                preview
-                    .listRowInsets(EdgeInsets())
+                preview.listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
 
                 if type == .chart {
-                    Slider(value: $draft.chartZoom,
-                           in: 0 ... 1,
-                           step: 0.05)
-                    {
+                    Slider(value: $draft.chartZoom, in: 0 ... 1, step: 0.05) {
                         Text("Chart Width")
                     } minimumValueLabel: {
                         Text("Fit")
@@ -90,11 +86,7 @@ struct WidgetCreationPage: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                 }
-            } header: {
-                Text("Preview")
-            } footer: {
-                Text("Preview in \(currency.code)")
-            }
+            } header: { Text("Preview") } footer: { Text("Preview in \(currency.code)") }
 
             Section("General") {
                 TextField("Title", text: $draft.title)
@@ -103,9 +95,7 @@ struct WidgetCreationPage: View {
                     .lineLimit(2 ... 5)
 
                 if type == .chart {
-                    Picker("Chart Style",
-                           selection: $draft.chartStyle)
-                    {
+                    Picker("Chart Style", selection: $draft.chartStyle) {
                         Text("Candlesticks")
                             .tag(WidgetChartStyle.candlesticks)
 
@@ -133,13 +123,10 @@ struct WidgetCreationPage: View {
 
             if !draft.values.isEmpty {
                 Section {
-                    composition
-                        .listRowInsets(EdgeInsets())
+                    composition.listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
-                } header: {
-                    Text("Values")
-                } footer: {
+                } header: { Text("Values") } footer: {
                     if draft.values.count > 1 {
                         Text("Drag the handles to rearrange values.")
                     }
@@ -147,9 +134,7 @@ struct WidgetCreationPage: View {
             }
 
             Section {
-                Button {
-                    editingValue = WidgetValueDraft()
-                } label: {
+                Button { editingValue = WidgetValueDraft() } label: {
                     Label("Add Value", systemImage: "plus.circle.fill")
                 }
             }
@@ -175,10 +160,8 @@ struct WidgetCreationPage: View {
             }
 
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save") {
-                    save()
-                }
-                .disabled(!canSave)
+                Button("Save") { save() }
+                    .disabled(!canSave)
             }
         }
         .sheet(item: $editingValue) { value in
@@ -189,35 +172,24 @@ struct WidgetCreationPage: View {
         .alert("Discard changes?", isPresented: $showDiscardConfirmation) {
             Button("Keep Editing", role: .cancel) {}
 
-            Button("Discard Changes", role: .destructive) {
-                dismiss()
-            }
-        } message: {
-            Text("Your unsaved changes will be lost.")
-        }
+            Button("Discard Changes", role: .destructive) { dismiss() }
+        } message: { Text("Your unsaved changes will be lost.") }
         .alert("Widget Could Not Be Saved", isPresented: $showSaveError) {
             Button("OK", role: .cancel) {}
-        } message: {
-            Text("Try again.")
-        }
+        } message: { Text("Try again.") }
     }
 
     private func save() {
-        guard canSave,
-              let definition = draft.definition(type: type, currency: currency)
-        else { return }
+        guard canSave, let definition = draft.definition(type: type, currency: currency) else { return }
 
         do {
             if let existingWidget {
-                guard let record = records.first(where: { $0.id == existingWidget.id.uuidString })
-                else {
+                guard let record = records.first(where: { $0.id == existingWidget.id.uuidString }) else {
                     showSaveError = true
                     return
                 }
 
-                try modelContext.transaction {
-                    try record.update(definition)
-                }
+                try modelContext.transaction { try record.update(definition) }
             } else {
                 let record = try DashboardWidgetRecord(definition)
                 let position = (placements.last?.position ?? -1) + 1
@@ -255,14 +227,11 @@ struct WidgetCreationPage: View {
         if draft.values.isEmpty {
             result = type == .numeric ? .numeric(0) : .chart([], overallValue: draft.showOverallValue ? 0 : nil)
         } else {
-            result = DashboardWidgetEvaluator(currency: currency)
-                .evaluate(definition, transactions: transactions)
+            result = DashboardWidgetEvaluator(currency: currency).evaluate(definition, transactions: transactions)
         }
 
         return DashboardGridLayout(spans: [definition.width.rawValue]) {
-            DashboardWidgetCard(widget: definition,
-                                result: result,
-                                currency: currency)
+            DashboardWidgetCard(widget: definition, result: result, currency: currency)
         }
     }
 
@@ -279,13 +248,9 @@ struct WidgetCreationPage: View {
             }
         }
         .coordinateSpace(name: compositionSpace)
-        .onPreferenceChange(WidgetOperandFramesKey.self) { frames in
-            operandFrames = frames
-        }
+        .onPreferenceChange(WidgetOperandFramesKey.self) { frames in operandFrames = frames }
         .overlay(alignment: .topLeading) {
-            if let reorder,
-               let value = draft.values.first(where: { $0.id == reorder.id })
-            {
+            if let reorder, let value = draft.values.first(where: { $0.id == reorder.id }) {
                 let frame = reorder.sourceFrame
                 valueCard(value)
                     .frame(width: frame.width, height: frame.height)
@@ -344,9 +309,7 @@ struct WidgetCreationPage: View {
 
     private func valueCard(_ value: WidgetValueDraft, isPlaceholder: Bool = false) -> some View {
         HStack(spacing: 12) {
-            Button {
-                editingValue = value
-            } label: {
+            Button { editingValue = value } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(value.title(categories: categories))
                         .foregroundStyle(.primary)
@@ -403,27 +366,17 @@ struct WidgetCreationPage: View {
 
             if let index, index > 0 {
                 Button {
-                    withAnimation(reorderAnimation) {
-                        moveValue(value.id, to: index - 1)
-                    }
-                } label: {
-                    Label("Move Up", systemImage: "arrow.up")
-                }
+                    withAnimation(reorderAnimation) { moveValue(value.id, to: index - 1) }
+                } label: { Label("Move Up", systemImage: "arrow.up") }
             }
 
             if let index, index + 1 < draft.values.count {
                 Button {
-                    withAnimation(reorderAnimation) {
-                        moveValue(value.id, to: index + 1)
-                    }
-                } label: {
-                    Label("Move Down", systemImage: "arrow.down")
-                }
+                    withAnimation(reorderAnimation) { moveValue(value.id, to: index + 1) }
+                } label: { Label("Move Down", systemImage: "arrow.down") }
             }
 
-            Button(role: .destructive) {
-                removeValue(value.id)
-            } label: {
+            Button(role: .destructive) { removeValue(value.id) } label: {
                 Label("Delete", systemImage: "trash")
             }
         } label: {
@@ -438,25 +391,19 @@ struct WidgetCreationPage: View {
 
     private func reorderGesture(for id: UUID) -> some Gesture {
         DragGesture(minimumDistance: 4, coordinateSpace: .named(compositionSpace))
-            .updating($isReordering) { _, active, _ in
-                active = true
-            }
+            .updating($isReordering) { _, active, _ in active = true }
             .onChanged { gesture in
                 if reorder == nil { beginReorder(for: id) }
-                guard let reorder, reorder.id == id, !reorder.isSettling
-                else { return }
+                guard let reorder, reorder.id == id, !reorder.isSettling else { return }
 
                 dragTranslation = gesture.translation.height
                 let target = reorder.destination(for: dragTranslation)
                 if reorder.target != target {
-                    withAnimation(reorderAnimation) {
-                        self.reorder?.target = target
-                    }
+                    withAnimation(reorderAnimation) { self.reorder?.target = target }
                 }
             }
             .onEnded { gesture in
-                guard let reorder, reorder.id == id, !reorder.isSettling
-                else { return }
+                guard let reorder, reorder.id == id, !reorder.isSettling else { return }
 
                 finishReorder(at: reorder.destination(for: gesture.translation.height))
             }
@@ -465,8 +412,7 @@ struct WidgetCreationPage: View {
     private func beginReorder(for id: UUID) {
         let frames = draft.values.compactMap { operandFrames[$0.id] }
         guard frames.count == draft.values.count,
-              let source = draft.values.firstIndex(where: { $0.id == id })
-        else { return }
+              let source = draft.values.firstIndex(where: { $0.id == id }) else { return }
 
         reorder = WidgetValueReorder(id: id, source: source, frames: frames, target: source)
     }
@@ -488,20 +434,16 @@ struct WidgetCreationPage: View {
     private func moveValue(_ id: UUID, to target: Int) {
         guard let source = draft.values.firstIndex(where: { $0.id == id }),
               draft.values.indices.contains(target),
-              source != target
-        else { return }
+              source != target else { return }
 
         let value = draft.values.remove(at: source)
         draft.values.insert(value, at: target)
     }
 
     private func removeValue(_ id: UUID) {
-        guard let index = draft.values.firstIndex(where: { $0.id == id })
-        else { return }
+        guard let index = draft.values.firstIndex(where: { $0.id == id }) else { return }
 
-        withAnimation {
-            draft.remove(at: IndexSet(integer: index))
-        }
+        withAnimation { draft.remove(at: IndexSet(integer: index)) }
     }
 }
 
@@ -561,9 +503,7 @@ private struct WidgetValueReorder {
 private nonisolated struct WidgetOperandFramesKey: PreferenceKey {
     static let defaultValue: [UUID: CGRect] = [:]
 
-    static func reduce(value: inout [UUID: CGRect],
-                       nextValue: () -> [UUID: CGRect])
-    {
+    static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
         value.merge(nextValue(), uniquingKeysWith: { _, latest in latest })
     }
 }

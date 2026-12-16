@@ -39,12 +39,9 @@ final class CategoryAISelector {
             return
         }
 
-        let promptPrefix =
-            makePromptPrefix(categories: categories)
+        let promptPrefix = makePromptPrefix(categories: categories)
 
-        guard prewarmedContextKey
-            != promptPrefix
-        else {
+        guard prewarmedContextKey != promptPrefix else {
             return
         }
 
@@ -56,9 +53,7 @@ final class CategoryAISelector {
         session.prewarm(promptPrefix: Prompt(promptPrefix))
     }
 
-    private func makeSession()
-        -> LanguageModelSession
-    {
+    private func makeSession() -> LanguageModelSession {
         LanguageModelSession(instructions: """
         Categorize personal finance transactions for an Italian user.
 
@@ -66,9 +61,7 @@ final class CategoryAISelector {
         """)
     }
 
-    func selectCategoryId(description: String,
-                          categories: [Category]) async throws -> UUID
-    {
+    func selectCategoryId(description: String, categories: [Category]) async throws -> UUID {
         guard !categories.isEmpty else {
             throw CategoryAISelectorError.noCategories
         }
@@ -77,33 +70,22 @@ final class CategoryAISelector {
             throw CategoryAISelectorError.modelUnavailable
         }
 
-        let categoryCodes =
-            categories.indices.map(String.init)
+        let categoryCodes = categories.indices.map(String.init)
 
-        let categoryCodeSchema =
-            DynamicGenerationSchema(type: String.self,
-                                    guides: [.anyOf(categoryCodes)])
+        let categoryCodeSchema = DynamicGenerationSchema(type: String.self, guides: [.anyOf(categoryCodes)])
 
         let selectionSchema =
             DynamicGenerationSchema(name: "CategorySelection",
                                     properties: [DynamicGenerationSchema
                                         .Property(name: "categoryCode",
-                                                  description:
-                                                  "Code of the best matching category.",
-                                                  schema:
-                                                  categoryCodeSchema)])
+                                                  description: "Code of the best matching category.",
+                                                  schema: categoryCodeSchema)])
 
-        let schema =
-            try GenerationSchema(root: selectionSchema,
-                                 dependencies: [])
+        let schema = try GenerationSchema(root: selectionSchema, dependencies: [])
 
-        let promptPrefix =
-            makePromptPrefix(categories: categories)
+        let promptPrefix = makePromptPrefix(categories: categories)
 
-        let session: LanguageModelSession = if prewarmedContextKey
-            == promptPrefix,
-            let prewarmedSession
-        {
+        let session: LanguageModelSession = if prewarmedContextKey == promptPrefix, let prewarmedSession {
             prewarmedSession
         } else {
             makeSession()
@@ -112,38 +94,23 @@ final class CategoryAISelector {
         prewarmedSession = nil
         prewarmedContextKey = nil
 
-        let prompt =
-            promptPrefix
-                + "\n"
-                + description
+        let prompt = promptPrefix + "\n" + description
 
         #if DEBUG
             let clock = ContinuousClock()
             let start = clock.now
         #endif
 
-        let response =
-            try await session.respond(to: Prompt(prompt),
-                                      schema: schema)
+        let response = try await session.respond(to: Prompt(prompt), schema: schema)
 
         #if DEBUG
-            print("CATEGORY AI INFERENCE:",
-                  start.duration(to: clock.now))
+            print("CATEGORY AI INFERENCE:", start.duration(to: clock.now))
         #endif
 
-        let categoryCode: String =
-            try response.content.value(String.self,
-                                       forProperty:
-                                       "categoryCode")
+        let categoryCode: String = try response.content.value(String.self, forProperty: "categoryCode")
 
-        guard let categoryIndex =
-            Int(categoryCode),
-            categories.indices
-            .contains(categoryIndex)
-        else {
-            throw
-                CategoryAISelectorError
-                .invalidSelection
+        guard let categoryIndex = Int(categoryCode), categories.indices.contains(categoryIndex) else {
+            throw CategoryAISelectorError.invalidSelection
         }
 
         return categories[categoryIndex].id
@@ -151,19 +118,12 @@ final class CategoryAISelector {
 
     private func makePromptPrefix(categories: [Category]) -> String {
         let categoryContext =
-            categories
-                .enumerated()
-                .map {
-                    index,
-                    category in
-                    let note =
-                        category.note
-                            .trimmingCharacters(in:
-                                .whitespacesAndNewlines)
+            categories.enumerated()
+                .map { index, category in
+                    let note = category.note.trimmingCharacters(in: .whitespacesAndNewlines)
 
                     if note.isEmpty {
-                        return
-                            "\(index): \(category.name)"
+                        return "\(index): \(category.name)"
                     }
 
                     return """

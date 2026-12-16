@@ -31,8 +31,7 @@ final class GoogleSheetSelectionService {
     private(set) var isSelecting = false
 
     init(settings: GoogleSheetSettings, picker: GooglePickerService, authorization: GoogleAuthorizationService,
-         client: GoogleSheetsClient, modelContext: ModelContext)
-    {
+         client: GoogleSheetsClient, modelContext: ModelContext) {
         self.settings = settings
         self.picker = picker
         self.authorization = authorization
@@ -51,8 +50,7 @@ final class GoogleSheetSelectionService {
         let file = try await picker.pickSpreadsheet(loginHint: loginHint)
 
         if let selectedId = settings.spreadsheetId?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !selectedId.isEmpty, file.id != selectedId
-        {
+           !selectedId.isEmpty, file.id != selectedId {
             let pendingMutationCount = try modelContext.fetchCount(FetchDescriptor<Mutation>())
 
             guard pendingMutationCount == 0 else {

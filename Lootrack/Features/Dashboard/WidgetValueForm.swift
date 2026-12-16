@@ -51,10 +51,7 @@ struct WidgetValueForm: View {
         }
     }
 
-    init(value: WidgetValueDraft,
-         currency: Currency,
-         onSave: @escaping (WidgetValueDraft) -> Void)
-    {
+    init(value: WidgetValueDraft, currency: Currency, onSave: @escaping (WidgetValueDraft) -> Void) {
         _draft = State(initialValue: value)
         self.currency = currency
         self.onSave = onSave
@@ -103,9 +100,7 @@ struct WidgetValueForm: View {
                         amountField("Minimum Amount", text: $draft.minimumAmount, field: .minimum)
                         amountField("Maximum Amount", text: $draft.maximumAmount, field: .maximum)
                     }
-                } header: {
-                    Text("Transaction Filters")
-                } footer: {
+                } header: { Text("Transaction Filters") } footer: {
                     Text("Within each filter, any selected item can match. All configured filters must match.")
                 }
             }
@@ -130,9 +125,7 @@ struct WidgetValueForm: View {
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        dismiss()
-                    }
+                    Button("Cancel") { dismiss() }
                 }
 
                 ToolbarItem(placement: .confirmationAction) {
@@ -206,10 +199,8 @@ struct WidgetValueForm: View {
             if !draft.tags.isEmpty {
                 FlowLayout {
                     ForEach(draft.tags.sorted(), id: \.self) { tag in
-                        Chip(tag, trailingSystemImage: "xmark.circle.fill") {
-                            draft.tags.remove(tag)
-                        }
-                        .accessibilityLabel(Text("Remove tag \(tag)"))
+                        Chip(tag, trailingSystemImage: "xmark.circle.fill") { draft.tags.remove(tag) }
+                            .accessibilityLabel(Text("Remove tag \(tag)"))
                     }
                 }
             }
@@ -365,8 +356,7 @@ private struct WidgetFilterPicker<ID: Hashable>: View {
     var body: some View {
         Button(action: onOpen) {
             HStack(spacing: 6) {
-                selectionTitle
-                    .foregroundStyle(selection.isEmpty ? .secondary : .primary)
+                selectionTitle.foregroundStyle(selection.isEmpty ? .secondary : .primary)
                     .lineLimit(1)
 
                 Spacer(minLength: 0)

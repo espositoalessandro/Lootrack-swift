@@ -24,9 +24,7 @@ struct BuiltInWidgetDateRangeSheet: View {
                 }
 
                 Section {
-                    Button("Reset to All Time") {
-                        save(nil)
-                    }
+                    Button("Reset to All Time") { save(nil) }
                 }
             }
             .environment(\.calendar, TransactionDate.calendar)
@@ -43,9 +41,7 @@ struct BuiltInWidgetDateRangeSheet: View {
             }
             .alert("Dashboard Change Failed", isPresented: $showSaveError) {
                 Button("OK", role: .cancel) {}
-            } message: {
-                Text("The dashboard change could not be saved. Try again.")
-            }
+            } message: { Text("The dashboard change could not be saved. Try again.") }
         }
         .presentationDetents([.medium, .large])
     }

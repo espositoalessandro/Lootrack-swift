@@ -32,20 +32,14 @@ struct SyncSettingsView: View {
             }
 
             Section {
-                NavigationLink {
-                    SyncView()
-                } label: {
+                NavigationLink { SyncView() } label: {
                     Label("Sync Status", systemImage: "arrow.triangle.2.circlepath")
                 }
             }
 
             Section("Provider") {
-                NavigationLink {
-                    GoogleSheetSettingsView()
-                } label: {
-                    Label {
-                        Text("Google Sheet")
-                    } icon: {
+                NavigationLink { GoogleSheetSettingsView() } label: {
+                    Label { Text("Google Sheet") } icon: {
                         Image("GoogleSheetLogo")
                             .resizable()
                             .renderingMode(.original)

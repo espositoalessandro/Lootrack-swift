@@ -360,8 +360,7 @@ private enum SyncStress {
         try sender.edit(transaction, "After clock adjustment")
         let queued = try sender.context.fetch(MutationQueries.pendingByOldest)
         guard let update = queued.first(where: { $0.expectedRevision == 1 }),
-              let oldest = queued.map(\.createdAt).min()
-        else {
+              let oldest = queued.map(\.createdAt).min() else {
             throw FailedCheck(description: "Missing the queued edit")
         }
         // Recreate what an earlier wall clock writes to the later mutation.
@@ -429,8 +428,7 @@ private enum SyncStress {
         try check(try b.transaction(transaction.id).note == "Edit from B", "The stale writer lost its local edit")
         try check(workbook.writes == 2 && workbook.rejectedBatches == 1, "A stale batch modified the workbook")
         try await a.engine.synchronize()
-        try check(transaction.note == "Edit from A",
-                  "The stale edit overwrote the first committed edit")
+        try check(transaction.note == "Edit from A", "The stale edit overwrote the first committed edit")
     }
 
     private static func upgradeLegacyWorkbook(_ workbook: SheetsFixture) async throws {

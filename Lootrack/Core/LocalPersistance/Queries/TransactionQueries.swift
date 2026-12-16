@@ -12,7 +12,6 @@ enum TransactionQueries {
         FetchDescriptor(predicate: #Predicate<Transaction> { transaction in
             transaction.deletedAt == nil
         },
-        sortBy: [SortDescriptor(\Transaction.occurredOn,
-                                order: .reverse)])
+        sortBy: [SortDescriptor(\Transaction.occurredOn, order: .reverse)])
     }
 }

@@ -104,10 +104,7 @@ struct WidgetValueDraft: Identifiable, Equatable {
     }
 
     func isValid(currency: Currency) -> Bool {
-        if timeRange == .custom,
-           !Calendar.current.isDate(startDate, inSameDayAs: endDate),
-           startDate > endDate
-        {
+        if timeRange == .custom, !Calendar.current.isDate(startDate, inSameDayAs: endDate), startDate > endDate {
             return false
         }
 
@@ -231,8 +228,7 @@ struct WidgetDraft: Equatable {
 
         guard let primaryValue = definitions.first,
               definitions.count == values.count,
-              operations.count == definitions.count - 1
-        else { return nil }
+              operations.count == definitions.count - 1 else { return nil }
 
         let additionalValues = zip(operations, definitions.dropFirst()).map { operation, value in
             WidgetTerm(operation: operation, value: value)

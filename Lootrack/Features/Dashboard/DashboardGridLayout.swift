@@ -19,10 +19,7 @@ nonisolated struct DashboardGridLayout: Layout {
         
         let frames = frames(for: subviews, width: width)
         
-        return CGSize(
-            width: width,
-            height: frames.map(\.maxY).max() ?? 0
-        )
+        return CGSize(width: width, height: frames.map(\.maxY).max() ?? 0)
     }
     
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -57,9 +54,7 @@ nonisolated struct DashboardGridLayout: Layout {
                 
                 let size = subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
                 
-                frames.append(
-                    CGRect(x: 0, y: currentY, width: width, height: size.height)
-                )
+                frames.append(CGRect(x: 0, y: currentY, width: width, height: size.height))
                 
                 currentY += size.height + verticalSpacing
                 continue
@@ -68,9 +63,7 @@ nonisolated struct DashboardGridLayout: Layout {
             let size = subview.sizeThatFits(ProposedViewSize(width: columnWidth, height: nil))
             let x = CGFloat(currentColumn) * (columnWidth + horizontalSpacing)
             
-            frames.append(
-                CGRect(x: x, y: currentY, width: columnWidth, height: size.height)
-            )
+            frames.append(CGRect(x: x, y: currentY, width: columnWidth, height: size.height))
             
             currentRowHeight = max(currentRowHeight, size.height)
             currentColumn += 1

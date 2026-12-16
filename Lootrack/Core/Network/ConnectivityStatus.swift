@@ -21,9 +21,7 @@ final class NetworkMonitor {
         monitor.pathUpdateHandler = { [weak self] path in
             let status: ConnectivityStatus = path.status == .satisfied ? .online : .offline
 
-            Task { @MainActor [weak self] in
-                self?.updateStatus(status)
-            }
+            Task { @MainActor [weak self] in self?.updateStatus(status) }
         }
 
         monitor.start(queue: queue)

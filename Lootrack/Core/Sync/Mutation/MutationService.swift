@@ -13,10 +13,7 @@ final class MutationService {
         self.modelContext = modelContext
     }
 
-    func createMutation(from old: EntitySnapshot?,
-                        to new: EntitySnapshot,
-                        _ operation: SyncOperation) throws
-    {
+    func createMutation(from old: EntitySnapshot?, to new: EntitySnapshot, _ operation: SyncOperation) throws {
         if let old, old.key != new.key {
             throw MutationServiceError.snapshotIdentityMismatch
         }
@@ -25,9 +22,7 @@ final class MutationService {
             return
         }
 
-        let mutation = Mutation(from: old,
-                                to: new,
-                                operation: operation)
+        let mutation = Mutation(from: old, to: new, operation: operation)
 
         let state = try modelContext.fetch(MutationQueries.getEntitySyncState(new.key)).first
 
@@ -38,9 +33,7 @@ final class MutationService {
             state.revision += 1
             state.lastMutationId = mutation.id
         } else {
-            let newState = EntitySyncState(key: new.key,
-                                           lastMutationId: mutation.id,
-                                           revision: 1)
+            let newState = EntitySyncState(key: new.key, lastMutationId: mutation.id, revision: 1)
 
             modelContext.insert(newState)
         }

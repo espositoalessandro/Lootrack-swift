@@ -24,18 +24,12 @@ struct BuiltInDashboardWidgetCard: View {
             }
         }
         .background(.thinMaterial, in: .rect(cornerRadius: 20))
-        .onChange(of: activity.currency) { _, _ in
-            selectedBalanceMonth = nil
-        }
-        .onChange(of: activity.dateRange) { _, _ in
-            selectedBalanceMonth = nil
-        }
+        .onChange(of: activity.currency) { _, _ in selectedBalanceMonth = nil }
+        .onChange(of: activity.dateRange) { _, _ in selectedBalanceMonth = nil }
     }
 
     private var heading: some View {
-        Label {
-            Text(widget.title)
-        } icon: {
+        Label { Text(widget.title) } icon: {
             Image(systemName: widget.symbol)
                 .foregroundStyle(.tint)
         }
@@ -59,8 +53,7 @@ struct BuiltInDashboardWidgetCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 if let dateRange = activity.dateRange {
                     HStack(spacing: 12) {
-                        heading
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        heading.frame(maxWidth: .infinity, alignment: .leading)
                         WidgetDateRangeIcon()
                     }
                     WidgetDateRangeCaption(range: dateRange)
@@ -163,14 +156,10 @@ struct BuiltInDashboardWidgetCard: View {
         .chartScrollPosition(initialX: visibleStart)
         .chartXSelection(value: selection)
         .chartGesture { proxy in
-            SpatialTapGesture().onEnded { tap in
-                proxy.selectXValue(at: tap.location.x)
-            }
+            SpatialTapGesture().onEnded { tap in proxy.selectXValue(at: tap.location.x) }
         }
         .chartXAxis {
-            AxisMarks(values: months) {
-                AxisValueLabel(format: axisDate, centered: true)
-            }
+            AxisMarks(values: months) { AxisValueLabel(format: axisDate, centered: true) }
         }
         .chartYAxis {
             AxisMarks(values: .automatic(desiredCount: 3)) {
@@ -356,8 +345,7 @@ struct DashboardNetAmount: View {
     }
 
     var headline: some View {
-        self
-            .font(.largeTitle.weight(.bold))
+        self.font(.largeTitle.weight(.bold))
             .minimumScaleFactor(0.65)
             .lineLimit(1)
     }

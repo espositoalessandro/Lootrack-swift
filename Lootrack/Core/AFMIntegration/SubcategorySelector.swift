@@ -30,9 +30,7 @@ final class SubcategoryAISelector {
 
     private var prewarmedContextKey: String?
 
-    func prewarm(category: Category,
-                 subcategories: [Subcategory])
-    {
+    func prewarm(category: Category, subcategories: [Subcategory]) {
         guard Self.isAvailable else {
             return
         }
@@ -41,130 +39,79 @@ final class SubcategoryAISelector {
             return
         }
 
-        let promptPrefix =
-            makePromptPrefix(category: category,
-                             subcategories: subcategories)
+        let promptPrefix = makePromptPrefix(category: category, subcategories: subcategories)
 
-        guard prewarmedContextKey
-            != promptPrefix
-        else {
+        guard prewarmedContextKey != promptPrefix else {
             return
         }
 
-        let session =
-            makeSession()
+        let session = makeSession()
 
-        prewarmedSession =
-            session
+        prewarmedSession = session
 
-        prewarmedContextKey =
-            promptPrefix
+        prewarmedContextKey = promptPrefix
 
-        session.prewarm(promptPrefix:
-            Prompt(promptPrefix))
+        session.prewarm(promptPrefix: Prompt(promptPrefix))
     }
 
-    func selectSubcategoryId(description: String,
-                             category: Category,
-                             subcategories: [Subcategory]) async throws -> UUID
-    {
+    func selectSubcategoryId(description: String, category: Category, subcategories: [Subcategory]) async throws -> UUID {
         guard !subcategories.isEmpty else {
-            throw
-                SubcategoryAISelectorError
-                .noSubcategories
+            throw SubcategoryAISelectorError.noSubcategories
         }
 
         guard Self.isAvailable else {
-            throw
-                SubcategoryAISelectorError
-                .modelUnavailable
+            throw SubcategoryAISelectorError.modelUnavailable
         }
 
-        let subcategoryCodes =
-            subcategories.indices.map(String.init)
+        let subcategoryCodes = subcategories.indices.map(String.init)
 
-        let subcategoryCodeSchema =
-            DynamicGenerationSchema(type: String.self,
-                                    guides: [.anyOf(subcategoryCodes)])
+        let subcategoryCodeSchema = DynamicGenerationSchema(type: String.self, guides: [.anyOf(subcategoryCodes)])
 
         let selectionSchema =
-            DynamicGenerationSchema(name:
-                "SubcategorySelection",
-                properties: [DynamicGenerationSchema
-                    .Property(name:
-                        "subcategoryCode",
-                        description:
-                        "Code of the best matching subcategory.",
-                        schema:
-                        subcategoryCodeSchema)])
+            DynamicGenerationSchema(name: "SubcategorySelection",
+                                    properties: [DynamicGenerationSchema
+                                        .Property(name: "subcategoryCode",
+                                                  description: "Code of the best matching subcategory.",
+                                                  schema: subcategoryCodeSchema)])
 
-        let schema =
-            try GenerationSchema(root:
-                selectionSchema,
-                dependencies: [])
+        let schema = try GenerationSchema(root: selectionSchema, dependencies: [])
 
-        let promptPrefix =
-            makePromptPrefix(category: category,
-                             subcategories: subcategories)
+        let promptPrefix = makePromptPrefix(category: category, subcategories: subcategories)
 
-        let session: LanguageModelSession = if prewarmedContextKey
-            == promptPrefix,
-            let prewarmedSession
-        {
+        let session: LanguageModelSession = if prewarmedContextKey == promptPrefix, let prewarmedSession {
             prewarmedSession
         } else {
             makeSession()
         }
 
-        prewarmedSession =
-            nil
+        prewarmedSession = nil
 
-        prewarmedContextKey =
-            nil
+        prewarmedContextKey = nil
 
-        let prompt =
-            promptPrefix
-                + "\n"
-                + description
+        let prompt = promptPrefix + "\n" + description
 
         #if DEBUG
-            let clock =
-                ContinuousClock()
+            let clock = ContinuousClock()
 
-            let start =
-                clock.now
+            let start = clock.now
         #endif
 
-        let response =
-            try await session.respond(to: Prompt(prompt),
-                                      schema: schema)
+        let response = try await session.respond(to: Prompt(prompt), schema: schema)
 
         #if DEBUG
-            print("SUBCATEGORY AI INFERENCE:",
-                  start.duration(to: clock.now))
+            print("SUBCATEGORY AI INFERENCE:", start.duration(to: clock.now))
         #endif
 
-        let subcategoryCode: String =
-            try response.content.value(String.self,
-                                       forProperty:
-                                       "subcategoryCode")
+        let subcategoryCode: String = try response.content.value(String.self, forProperty: "subcategoryCode")
 
-        guard let subcategoryIndex =
-            Int(subcategoryCode),
-            subcategories.indices
-            .contains(subcategoryIndex)
-        else {
-            throw
-                SubcategoryAISelectorError
-                .invalidSelection
+        guard let subcategoryIndex = Int(subcategoryCode), subcategories.indices.contains(subcategoryIndex) else {
+            throw SubcategoryAISelectorError.invalidSelection
         }
 
         return subcategories[subcategoryIndex].id
     }
 
-    private func makeSession()
-        -> LanguageModelSession
-    {
+    private func makeSession() -> LanguageModelSession {
         LanguageModelSession(instructions: """
         Categorize personal finance transactions for an Italian user.
 
@@ -176,13 +123,8 @@ final class SubcategoryAISelector {
         """)
     }
 
-    private func makePromptPrefix(category: Category,
-                                  subcategories: [Subcategory]) -> String
-    {
-        let categoryNote =
-            category.note
-                .trimmingCharacters(in:
-                    .whitespacesAndNewlines)
+    private func makePromptPrefix(category: Category, subcategories: [Subcategory]) -> String {
+        let categoryNote = category.note.trimmingCharacters(in: .whitespacesAndNewlines)
 
         let categoryContext: String = if categoryNote.isEmpty {
             category.name
@@ -195,13 +137,8 @@ final class SubcategoryAISelector {
         }
 
         let subcategoryContext =
-            subcategories
-                .enumerated()
-                .map {
-                    index,
-                    subcategory in
-                    "\(index): \(subcategory.name)"
-                }
+            subcategories.enumerated()
+                .map { index, subcategory in "\(index): \(subcategory.name)" }
                 .joined(separator: "\n")
 
         return """

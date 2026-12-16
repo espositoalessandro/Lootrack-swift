@@ -112,16 +112,13 @@ struct DashboardWidgetCard: View {
                     .accessibilityValue(Text(settings.formattedAmount(point.amount, currency: currency)))
 
                 case .line:
-                    LineMark(
-                        x: .value("Period", position),
-                        y: .value("Value", currency.majorUnits(for: point.amount))
-                    )
-                    .foregroundStyle(lineStyle)
-                    .alignsMarkStylesWithPlotArea()
-                    .interpolationMethod(.linear)
-                    .lineStyle(StrokeStyle(lineWidth: 1.5))
-                    .accessibilityLabel(Text(point.date, format: axisDateFormat))
-                    .accessibilityValue(Text(settings.formattedAmount(point.amount, currency: currency)))
+                    LineMark(x: .value("Period", position), y: .value("Value", currency.majorUnits(for: point.amount)))
+                        .foregroundStyle(lineStyle)
+                        .alignsMarkStylesWithPlotArea()
+                        .interpolationMethod(.linear)
+                        .lineStyle(StrokeStyle(lineWidth: 1.5))
+                        .accessibilityLabel(Text(point.date, format: axisDateFormat))
+                        .accessibilityValue(Text(settings.formattedAmount(point.amount, currency: currency)))
 
                     if points.count == 1 {
                         PointMark(
@@ -140,8 +137,8 @@ struct DashboardWidgetCard: View {
             .chartXAxis {
                 AxisMarks(preset: .aligned, values: dateMarks.keys.sorted()) { value in
                     if let position = value.as(Double.self),
-                       let index = dateMarks[position] ?? dateMarks.first(where: { abs($0.key - position) < 0.000_1 })?.value
-                    {
+                       let index = dateMarks[position]
+                           ?? dateMarks.first(where: { abs($0.key - position) < 0.000_1 })?.value {
                         AxisValueLabel(centered: false, anchor: .top, collisionResolution: .disabled, offsetsMarks: false) {
                             Text(verbatim: dateLabels[index])
                                 .font(.system(size: dateLabelFontSize))
@@ -153,8 +150,7 @@ struct DashboardWidgetCard: View {
             }
             .chartYAxis {
                 AxisMarks(position: .leading,
-                          values: .automatic(desiredCount: dynamicTypeSize.isAccessibilitySize ? 3 : 6))
-                {
+                          values: .automatic(desiredCount: dynamicTypeSize.isAccessibilitySize ? 3 : 6)) {
                     AxisGridLine()
                     AxisValueLabel(format: Decimal.FormatStyle.Currency(code: currency.code)
                         .precision(.fractionLength(0 ... currency.fractionDigits))
@@ -165,17 +161,13 @@ struct DashboardWidgetCard: View {
                 Color.clear
                     .onGeometryChange(for: CGFloat.self) { geometry in
                         (proxy.plotContainerFrame ?? proxy.plotFrame).map { geometry[$0].width } ?? 0
-                    } action: { width in
-                        plotWidth = width
-                    }
+                    } action: { width in plotWidth = width }
                     .onGeometryChange(for: CGFloat?.self) { geometry in
                         guard let frame = proxy.plotFrame,
                               let zero = proxy.position(forY: Decimal.zero),
                               geometry[frame].height > 0 else { return nil }
                         return min(1, max(0, zero / geometry[frame].height))
-                    } action: { position in
-                        zeroPosition = position
-                    }
+                    } action: { position in zeroPosition = position }
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
@@ -259,9 +251,7 @@ struct DashboardWidgetCard: View {
     }
 
     private var localizedDateFormat: Date.FormatStyle {
-        Date.FormatStyle(locale: locale,
-                         calendar: TransactionDate.calendar,
-                         timeZone: TransactionDate.timeZone)
+        Date.FormatStyle(locale: locale, calendar: TransactionDate.calendar, timeZone: TransactionDate.timeZone)
     }
 
     private var axisDateFormat: Date.FormatStyle {

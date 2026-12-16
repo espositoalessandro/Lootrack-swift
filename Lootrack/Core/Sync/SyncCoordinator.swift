@@ -31,10 +31,7 @@ final class SyncCoordinator {
         return false
     }
 
-    init(syncEngine: SyncEngine,
-         conflictResolutionService: ConflictResolutionService,
-         networkMonitor: NetworkMonitor)
-    {
+    init(syncEngine: SyncEngine, conflictResolutionService: ConflictResolutionService, networkMonitor: NetworkMonitor) {
         self.syncEngine = syncEngine
         self.conflictResolutionService = conflictResolutionService
         self.networkMonitor = networkMonitor
@@ -57,9 +54,7 @@ final class SyncCoordinator {
             return
         }
 
-        let task = Task { @MainActor in
-            await performSynchronization(trigger: trigger)
-        }
+        let task = Task { @MainActor in await performSynchronization(trigger: trigger) }
 
         syncTask = task
         await task.value
@@ -70,20 +65,17 @@ final class SyncCoordinator {
     }
 
     func resetRemoteFromLocal() async {
-        guard networkMonitor.status == .online
-        else {
+        guard networkMonitor.status == .online else {
             status = .failed(.connectionUnavailable)
             return
         }
 
-        guard isProviderReady
-        else {
+        guard isProviderReady else {
             status = .failed(.configurationRequired)
             return
         }
 
-        guard conflicts.isEmpty
-        else {
+        guard conflicts.isEmpty else {
             return
         }
 
@@ -92,10 +84,7 @@ final class SyncCoordinator {
             return
         }
 
-        let task =
-            Task { @MainActor in
-                await performRemoteReset()
-            }
+        let task = Task { @MainActor in await performRemoteReset() }
 
         syncTask = task
         await task.value
@@ -110,29 +99,17 @@ final class SyncCoordinator {
         }
 
         do {
-            try await syncEngine
-                .resetRemoteFromLocal()
+            try await syncEngine.resetRemoteFromLocal()
 
-            let now =
-                Date.now
-
-            lastSuccessfulSync =
-                now
-
-            status =
-                .succeeded(now)
+            let now = Date.now
+            lastSuccessfulSync = now
+            status = .succeeded(now)
         } catch {
-            let syncError =
-                mapError(error)
+            let syncError = mapError(error)
+            status = .failed(syncError)
 
-            status =
-                .failed(syncError)
-
-            let errorDescription =
-                String(describing: error)
-
-            AppLogger.sync
-                .error("Remote reset failed: \(errorDescription, privacy: .public)")
+            let errorDescription = String(describing: error)
+            AppLogger.sync.error("Remote reset failed: \(errorDescription, privacy: .public)")
         }
     }
 
@@ -174,9 +151,7 @@ final class SyncCoordinator {
         do {
             try conflictResolutionService.resolve(conflict, using: resolution)
 
-            conflicts.removeAll {
-                $0.id == conflict.id
-            }
+            conflicts.removeAll { $0.id == conflict.id }
 
             status = conflicts.isEmpty ? .idle : .waitingForConflictResolution
         } catch {
@@ -250,16 +225,11 @@ final class SyncCoordinator {
     }
     
     private func synchronizeIfStale(trigger: SyncTrigger, interval: TimeInterval) async {
-        guard networkMonitor.status == .online,
-              isProviderReady,
-              conflicts.isEmpty
-                else {
+        guard networkMonitor.status == .online, isProviderReady, conflicts.isEmpty else {
             return
         }
         
-        if let lastSyncAttempt,
-           Date.now.timeIntervalSince(lastSyncAttempt) < interval
-            {
+        if let lastSyncAttempt, Date.now.timeIntervalSince(lastSyncAttempt) < interval {
             return
         }
         
@@ -267,10 +237,7 @@ final class SyncCoordinator {
     }
     
     private func timeUntilNextAutomaticSync(interval: TimeInterval) -> TimeInterval {
-        guard networkMonitor.status == .online,
-              isProviderReady,
-              conflicts.isEmpty
-                else {
+        guard networkMonitor.status == .online, isProviderReady, conflicts.isEmpty else {
             return interval
         }
         

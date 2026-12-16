@@ -17,11 +17,7 @@ nonisolated struct SyncEntityKey: Hashable, Codable {
     let id: UUID
 }
 
-nonisolated enum EntitySnapshot:
-    Codable,
-    Equatable,
-    Identifiable
-{
+nonisolated enum EntitySnapshot: Codable, Equatable, Identifiable {
     case transaction(TransactionDTO)
     case category(CategoryDTO)
     case subcategory(SubcategoryDTO)
@@ -53,13 +49,11 @@ nonisolated enum EntitySnapshot:
     }
 
     var key: SyncEntityKey {
-        SyncEntityKey(type: type,
-                      id: id)
+        SyncEntityKey(type: type, id: id)
     }
 
     func normalizingTransactionDate(sourceCalendar: Calendar) -> EntitySnapshot {
-        guard case let .transaction(transaction) = self
-        else {
+        guard case let .transaction(transaction) = self else {
             return self
         }
 
@@ -73,8 +67,7 @@ nonisolated enum EntitySnapshot:
                                            note: transaction.note,
                                            occurredOn:
                                            TransactionDate.canonicalizing(transaction.occurredOn,
-                                                                        sourceCalendar:
-                                                                        sourceCalendar),
+                                                                          sourceCalendar: sourceCalendar),
                                            categoryId: transaction.categoryId,
                                            subcategoryId: transaction.subcategoryId,
                                            tags: transaction.tags))
@@ -102,14 +95,11 @@ final class Mutation: ImmutableEntity {
          operation: SyncOperation,
          expectedRevision: Int? = nil,
          expectedMutationId: UUID? = nil,
-         createdAt: Date = .now)
-    {
+         createdAt: Date = .now) {
         self.id = id
         self.operation = operation
-        self.expectedRevision =
-            expectedRevision
-        self.expectedMutationId =
-            expectedMutationId
+        self.expectedRevision = expectedRevision
+        self.expectedMutationId = expectedMutationId
         self.createdAt = createdAt
         self.base = base
         self.payload = payload
@@ -126,26 +116,18 @@ final class EntitySyncState {
     var revision: Int
 
     var key: SyncEntityKey {
-        SyncEntityKey(type: entityType,
-                      id: entityId)
+        SyncEntityKey(type: entityType, id: entityId)
     }
 
-    init(key: SyncEntityKey,
-         lastMutationId: UUID? = nil,
-         revision: Int)
-    {
+    init(key: SyncEntityKey, lastMutationId: UUID? = nil, revision: Int) {
         entityId = key.id
         entityType = key.type
-        self.lastMutationId =
-            lastMutationId
+        self.lastMutationId = lastMutationId
         self.revision = revision
     }
 }
 
-nonisolated struct MutationDTO:
-    Codable,
-    Identifiable
-{
+nonisolated struct MutationDTO: Codable, Identifiable {
     let id: UUID
 
     let operation: SyncOperation
@@ -171,22 +153,16 @@ extension MutationDTO {
     @MainActor
     init(_ mutation: Mutation) {
         id = mutation.id
-        operation =
-            mutation.operation
-        expectedRevision =
-            mutation.expectedRevision
-        expectedMutationId =
-            mutation.expectedMutationId
-        createdAt =
-            mutation.createdAt
+        operation = mutation.operation
+        expectedRevision = mutation.expectedRevision
+        expectedMutationId = mutation.expectedMutationId
+        createdAt = mutation.createdAt
         base = mutation.base
         payload = mutation.payload
     }
 }
 
-struct PendingEntityChanges:
-    Identifiable
-{
+struct PendingEntityChanges: Identifiable {
     let mutations: [Mutation]
 
     init(mutations: [Mutation]) {

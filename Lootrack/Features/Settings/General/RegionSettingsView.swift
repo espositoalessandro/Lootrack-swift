@@ -24,53 +24,40 @@ struct RegionSettingsView: View {
                     settings.regionCode = nil
                     dismiss()
                 } label: {
-                    SelectionRow(title: String(localized: "System"),
-                                 selected:
-                                 settings.regionCode
-                                     == nil)
+                    SelectionRow(title: String(localized: "System"), selected: settings.regionCode == nil)
                 }
             }
 
             Section {
-                ForEach(filteredRegions) {
-                    region in
+                ForEach(filteredRegions) { region in
                     Button {
                         settings.regionCode = region.code
                         dismiss()
                     } label: {
-                        SelectionRow(title: region.name,
-                                     selected: settings.regionCode == region.code)
+                        SelectionRow(title: region.name, selected: settings.regionCode == region.code)
                     }
                 }
             }
         }
         .navigationTitle("Region")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $searchText,
-                    prompt: "Search regions")
+        .searchable(text: $searchText, prompt: "Search regions")
     }
 
     private var regions: [RegionOption] {
-        let locale =
-            settings.resolvedLocale
+        let locale = settings.resolvedLocale
 
-        return Locale.Region.isoRegions
-            .filter(\.subRegions.isEmpty)
+        return Locale.Region.isoRegions.filter(\.subRegions.isEmpty)
             .compactMap { region in
-                let code =
-                    region.identifier
+                let code = region.identifier
 
-                guard let name = locale.localizedString(forRegionCode: code)
-                else {
+                guard let name = locale.localizedString(forRegionCode: code) else {
                     return nil
                 }
 
-                return RegionOption(code: code,
-                                    name: name)
+                return RegionOption(code: code, name: name)
             }
-            .sorted {
-                $0.name.localizedStandardCompare($1.name) == .orderedAscending
-            }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     private var filteredRegions: [RegionOption] {
@@ -79,15 +66,12 @@ struct RegionSettingsView: View {
         }
 
         return regions.filter {
-            $0.name.localizedCaseInsensitiveContains(searchText)
-                || $0.code.localizedCaseInsensitiveContains(searchText)
+            $0.name.localizedCaseInsensitiveContains(searchText) || $0.code.localizedCaseInsensitiveContains(searchText)
         }
     }
 }
 
-private struct RegionOption:
-    Identifiable
-{
+private struct RegionOption: Identifiable {
     let code: String
     let name: String
 

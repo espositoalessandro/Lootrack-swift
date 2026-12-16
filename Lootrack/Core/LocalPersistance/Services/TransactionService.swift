@@ -14,56 +14,44 @@ nonisolated enum TransactionServiceError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .subcategoryRequiresCategory:
-            String(localized:
-                "A subcategory requires a category.")
+            String(localized: "A subcategory requires a category.")
 
         case .invalidSubcategory:
-            String(localized:
-                "The selected subcategory is invalid.")
+            String(localized: "The selected subcategory is invalid.")
 
         case .couldNotCreate:
-            String(localized:
-                "Transaction couldn't be created.")
+            String(localized: "Transaction couldn't be created.")
 
         case .couldNotUpdate:
-            String(localized:
-                "Transaction couldn't be updated.")
+            String(localized: "Transaction couldn't be updated.")
 
         case .couldNotDelete:
-            String(localized:
-                "Transaction couldn't be deleted.")
+            String(localized: "Transaction couldn't be deleted.")
 
         case .couldNotRestore:
-            String(localized:
-                "Transaction couldn't be restored.")
+            String(localized: "Transaction couldn't be restored.")
         }
     }
 
     var recoverySuggestion: String? {
         switch self {
         case .subcategoryRequiresCategory:
-            String(localized:
-                "Select a category before selecting a subcategory.")
+            String(localized: "Select a category before selecting a subcategory.")
 
         case .invalidSubcategory:
-            String(localized:
-                "Select a subcategory that belongs to the chosen category.")
+            String(localized: "Select a subcategory that belongs to the chosen category.")
 
         case .couldNotCreate:
-            String(localized:
-                "Your transaction wasn't saved. Try again.")
+            String(localized: "Your transaction wasn't saved. Try again.")
 
         case .couldNotUpdate:
-            String(localized:
-                "Your changes weren't saved. Try again.")
+            String(localized: "Your changes weren't saved. Try again.")
 
         case .couldNotDelete:
-            String(localized:
-                "The transaction wasn't deleted. Try again.")
+            String(localized: "The transaction wasn't deleted. Try again.")
 
         case .couldNotRestore:
-            String(localized:
-                "The transaction wasn't restored. Try again.")
+            String(localized: "The transaction wasn't restored. Try again.")
         }
     }
 }
@@ -75,10 +63,7 @@ final class TransactionService {
     private let mutationService: MutationService
     private let tagService: TagService
 
-    init(modelContext: ModelContext,
-         mutationService: MutationService,
-         tagService: TagService)
-    {
+    init(modelContext: ModelContext, mutationService: MutationService, tagService: TagService) {
         self.modelContext = modelContext
         self.mutationService = mutationService
         self.tagService = tagService
@@ -92,18 +77,13 @@ final class TransactionService {
                 occurredOn: Date,
                 categoryId: UUID?,
                 subcategoryId: UUID?,
-                tags: [String]) throws -> Transaction
-    {
+                tags: [String]) throws -> Transaction {
         do {
-            try validateSubcategory(categoryId: categoryId,
-                                    subcategoryId: subcategoryId)
+            try validateSubcategory(categoryId: categoryId, subcategoryId: subcategoryId)
 
             let normalizedTags = Tag.normalizedTags(tags)
 
-            let occurredOn =
-                TransactionDate.canonicalizing(occurredOn,
-                                               sourceCalendar:
-                                               TransactionDate.calendar)
+            let occurredOn = TransactionDate.canonicalizing(occurredOn, sourceCalendar: TransactionDate.calendar)
 
             let now = Date.now
 
@@ -152,18 +132,13 @@ final class TransactionService {
                 occurredOn: Date,
                 categoryId: UUID?,
                 subcategoryId: UUID?,
-                tags: [String]) throws
-    {
+                tags: [String]) throws {
         do {
-            try validateSubcategory(categoryId: categoryId,
-                                    subcategoryId: subcategoryId)
+            try validateSubcategory(categoryId: categoryId, subcategoryId: subcategoryId)
 
             let normalizedTags = Tag.normalizedTags(tags)
 
-            let occurredOn =
-                TransactionDate.canonicalizing(occurredOn,
-                                               sourceCalendar:
-                                               TransactionDate.calendar)
+            let occurredOn = TransactionDate.canonicalizing(occurredOn, sourceCalendar: TransactionDate.calendar)
 
             guard transaction.type != type
                 || transaction.amount != amount
@@ -172,8 +147,7 @@ final class TransactionService {
                 || transaction.occurredOn != occurredOn
                 || transaction.categoryId != categoryId
                 || transaction.subcategoryId != subcategoryId
-                || transaction.tags != normalizedTags
-            else {
+                || transaction.tags != normalizedTags else {
                 return
             }
 
@@ -238,9 +212,7 @@ final class TransactionService {
                                      tags: old.tags)
 
             try modelContext.transaction {
-                try mutationService.createMutation(from: .transaction(old),
-                                                   to: .transaction(new),
-                                                   .delete)
+                try mutationService.createMutation(from: .transaction(old), to: .transaction(new), .delete)
 
                 transaction.deletedAt = now
                 transaction.updatedAt = now
@@ -286,9 +258,7 @@ final class TransactionService {
                                           tags: restoredTags)
 
             try modelContext.transaction {
-                try mutationService.createMutation(from: .transaction(old),
-                                                   to: .transaction(restored),
-                                                   .upsert)
+                try mutationService.createMutation(from: .transaction(old), to: .transaction(restored), .upsert)
 
                 transaction.deletedAt = nil
                 transaction.subcategoryId = restoredSubcategoryId
@@ -304,8 +274,7 @@ final class TransactionService {
         } catch {
             modelContext.rollback()
 
-            let errorDescription =
-                String(describing: error)
+            let errorDescription = String(describing: error)
 
             AppLogger.persistence.error("Failed to restore transaction: \(errorDescription, privacy: .public)")
 
@@ -313,48 +282,34 @@ final class TransactionService {
         }
     }
 
-    private func validateSubcategory(categoryId: UUID?,
-                                     subcategoryId: UUID?) throws
-    {
+    private func validateSubcategory(categoryId: UUID?, subcategoryId: UUID?) throws {
         guard subcategoryId != nil else {
             return
         }
 
         guard categoryId != nil else {
-            throw TransactionServiceError
-                .subcategoryRequiresCategory
+            throw TransactionServiceError.subcategoryRequiresCategory
         }
 
-        guard try validSubcategoryId(categoryId: categoryId,
-                                     subcategoryId: subcategoryId) != nil
-        else {
-            throw TransactionServiceError
-                .invalidSubcategory
+        guard try validSubcategoryId(categoryId: categoryId, subcategoryId: subcategoryId) != nil else {
+            throw TransactionServiceError.invalidSubcategory
         }
     }
 
-    private func validSubcategoryId(categoryId: UUID?,
-                                    subcategoryId: UUID?) throws -> UUID?
-    {
-        guard let categoryId,
-              let subcategoryId
-        else {
+    private func validSubcategoryId(categoryId: UUID?, subcategoryId: UUID?) throws -> UUID? {
+        guard let categoryId, let subcategoryId else {
             return nil
         }
 
         let id = subcategoryId
 
         let subcategory = try modelContext.fetch(FetchDescriptor<Subcategory>(predicate:
-            #Predicate<Subcategory> {
-                subcategory in
+            #Predicate<Subcategory> { subcategory in
 
                 subcategory.id == id
             })).first
 
-        guard let subcategory,
-              subcategory.deletedAt == nil,
-              subcategory.categoryId == categoryId
-        else {
+        guard let subcategory, subcategory.deletedAt == nil, subcategory.categoryId == categoryId else {
             return nil
         }
 

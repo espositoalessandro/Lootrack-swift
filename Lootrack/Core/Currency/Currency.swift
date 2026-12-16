@@ -34,8 +34,7 @@ nonisolated struct Currency: Equatable, Sendable {
               !whole.isEmpty || !fraction.isEmpty,
               fraction.count <= fractionDigits,
               let wholeDigits = Self.asciiDigits(whole),
-              let fractionalDigits = Self.asciiDigits(fraction)
-        else {
+              let fractionalDigits = Self.asciiDigits(fraction) else {
             return nil
         }
 
@@ -74,9 +73,7 @@ nonisolated struct Currency: Equatable, Sendable {
     private static func asciiDigits(_ text: String) -> String? {
         var digits = ""
         for scalar in text.unicodeScalars {
-            guard scalar.properties.numericType == .decimal,
-                  let value = Character(scalar).wholeNumberValue
-            else {
+            guard scalar.properties.numericType == .decimal, let value = Character(scalar).wholeNumberValue else {
                 return nil
             }
             digits.append(String(value))

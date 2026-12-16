@@ -18,10 +18,7 @@ final class SyncEngine {
         provider.isReady
     }
 
-    init(localStore: LocalSyncStore,
-         provider: any SyncProvider,
-         reconciler: SyncReconciler = SyncReconciler())
-    {
+    init(localStore: LocalSyncStore, provider: any SyncProvider, reconciler: SyncReconciler = SyncReconciler()) {
         self.localStore = localStore
         self.provider = provider
         self.reconciler = reconciler
@@ -30,12 +27,9 @@ final class SyncEngine {
     func resetRemoteFromLocal() async throws {
         try requireReadyProvider()
 
-        let snapshot =
-            try localStore
-                .remoteSnapshotForReset()
+        let snapshot = try localStore.remoteSnapshotForReset()
 
-        try await provider
-            .replaceRemote(with: snapshot)
+        try await provider.replaceRemote(with: snapshot)
     }
 
     func synchronize() async throws {
@@ -46,8 +40,7 @@ final class SyncEngine {
         let remoteSnapshot = try await provider.pull()
         try requireReadyProvider()
 
-        let plan = reconciler.reconcile(local: localSnapshot,
-                                        remote: remoteSnapshot)
+        let plan = reconciler.reconcile(local: localSnapshot, remote: remoteSnapshot)
 
         guard plan.conflicts.isEmpty else {
             throw SyncRunConflictError(plan.conflicts)
@@ -76,13 +69,9 @@ final class SyncEngine {
          * newer mutations while the network operations were
          * running.
          */
-        try localStore.applyChanges(LocalSyncChanges(remoteRecords:
-            plan.remoteRecordsToApply
-                + pushResult.records,
+        try localStore.applyChanges(LocalSyncChanges(remoteRecords: plan.remoteRecordsToApply + pushResult.records,
 
-            mutationIdsToAcknowledge:
-            plan.mutationIdsToAcknowledge
-                + pushedMutationIds))
+                                                     mutationIdsToAcknowledge: plan.mutationIdsToAcknowledge + pushedMutationIds))
     }
 
     private func requireReadyProvider() throws {

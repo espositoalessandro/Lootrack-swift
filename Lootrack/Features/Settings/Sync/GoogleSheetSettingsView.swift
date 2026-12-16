@@ -63,33 +63,23 @@ struct GoogleSheetSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .alert(errorTitle, isPresented: $showingError) {
             Button("OK", role: .cancel) {}
-        } message: {
-            Text(errorMessage)
-        }
+        } message: { Text(errorMessage) }
         .alert("Replace Remote Data?", isPresented: $showingResetConfirmation) {
             Button("Replace Remote", role: .destructive) {
-                Task {
-                    await resetRemote()
-                }
+                Task { await resetRemote() }
             }
 
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Lootrack will update the sheet layout and replace the synced data with this device’s copy. Rows that exist only in Google Sheets will be removed from the synced tabs.")
         }
-        .alert("Remote Reset", isPresented: Binding(get: {
-            resetMessage != nil
-        }, set: { isPresented in
+        .alert("Remote Reset", isPresented: Binding(get: { resetMessage != nil }, set: { isPresented in
             if !isPresented {
                 resetMessage = nil
             }
         })) {
-            Button("OK") {
-                resetMessage = nil
-            }
-        } message: {
-            Text(resetMessage ?? "")
-        }
+            Button("OK") { resetMessage = nil }
+        } message: { Text(resetMessage ?? "") }
     }
 
     private var accountView: some View {
@@ -104,9 +94,7 @@ struct GoogleSheetSettingsView: View {
 
             Section {
                 Button {
-                    Task {
-                        await selectSheet()
-                    }
+                    Task { await selectSheet() }
                 } label: {
                     if selectionService.isSelecting {
                         HStack {
@@ -121,17 +109,13 @@ struct GoogleSheetSettingsView: View {
 
                 Button {
                     // TODO: Create Google Sheet
-                } label: {
-                    Label("Create New Sheet", systemImage: "doc.badge.plus")
-                }
+                } label: { Label("Create New Sheet", systemImage: "doc.badge.plus") }
             }
 
             resetSection
 
             Section {
-                Button(role: .destructive) {
-                    authorization.signOut()
-                } label: {
+                Button(role: .destructive) { authorization.signOut() } label: {
                     Label("Log Out", systemImage: "rectangle.portrait.and.arrow.right")
                 }
             }
@@ -142,11 +126,8 @@ struct GoogleSheetSettingsView: View {
         Section {
             Button("Reset Remote from This Device",
                    systemImage: "arrow.trianglehead.2.clockwise.rotate.90",
-                   role: .destructive)
-            {
-                showingResetConfirmation = true
-            }
-            .disabled(!canResetRemote)
+                   role: .destructive) { showingResetConfirmation = true }
+                .disabled(!canResetRemote)
         } footer: {
             if !mutations.isEmpty {
                 Text("Sync pending changes before replacing remote data.")
@@ -197,9 +178,7 @@ struct GoogleSheetSettingsView: View {
                 ProgressView()
             } else {
                 GoogleLoginButton {
-                    Task {
-                        await signIn()
-                    }
+                    Task { await signIn() }
                 }
                 .frame(width: 300)
             }
@@ -230,14 +209,11 @@ struct GoogleSheetSettingsView: View {
     private var profileImage: some View {
         if let profileImageURL {
             AsyncImage(url: profileImageURL) { image in
-                image
-                    .resizable()
+                image.resizable()
                     .scaledToFill()
-            } placeholder: {
-                ProgressView()
-            }
-            .frame(width: 112, height: 112)
-            .clipShape(Circle())
+            } placeholder: { ProgressView() }
+                .frame(width: 112, height: 112)
+                .clipShape(Circle())
         } else {
             Image(systemName: "person.crop.circle.fill")
                 .resizable()

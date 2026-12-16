@@ -43,14 +43,10 @@ struct AddDashboardWidgetSheet: View {
                     .padding(.top, 80)
                 } else {
                     VStack(spacing: 12) {
-                        ForEach(builtIns) { widget in
-                            builtInRow(widget)
-                        }
+                        ForEach(builtIns) { widget in builtInRow(widget) }
                         DashboardGridLayout(spans: customWidgets.map(\.width.rawValue)) {
                             ForEach(customWidgets) { widget in
-                                Button {
-                                    add(.custom(widget))
-                                } label: {
+                                Button { add(.custom(widget)) } label: {
                                     DashboardWidgetCard(widget: widget,
                                                         result: evaluator.evaluate(widget, transactions: transactions),
                                                         currency: currency)
@@ -58,18 +54,14 @@ struct AddDashboardWidgetSheet: View {
                                 }
                                 .buttonStyle(.plain)
                                 .contextMenu {
-                                    Button {
-                                        onEdit(widget)
-                                    } label: {
+                                    Button { onEdit(widget) } label: {
                                         Label("Edit Widget", systemImage: "pencil")
                                     }
 
                                     Button(role: .destructive) {
                                         widgetToDelete = widget
                                         showDeleteConfirmation = true
-                                    } label: {
-                                        Label("Delete Widget", systemImage: "trash")
-                                    }
+                                    } label: { Label("Delete Widget", systemImage: "trash") }
                                 }
                             }
                         }
@@ -81,20 +73,15 @@ struct AddDashboardWidgetSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Close") {
-                        dismiss()
-                    }
+                    Button("Close") { dismiss() }
                 }
 
-                ToolbarItem(placement: .topBarTrailing) {
-                    createWidgetMenu
-                }
+                ToolbarItem(placement: .topBarTrailing) { createWidgetMenu }
             }
             .confirmationDialog("Delete Widget?",
                                 isPresented: $showDeleteConfirmation,
                                 titleVisibility: .visible,
-                                presenting: widgetToDelete)
-            { definition in
+                                presenting: widgetToDelete) { definition in
                 Button("Delete Widget", role: .destructive) {
                     do {
                         try onDelete(definition)
@@ -109,20 +96,14 @@ struct AddDashboardWidgetSheet: View {
             }
             .alert("Widget Could Not Be Deleted", isPresented: $showDeleteError) {
                 Button("OK", role: .cancel) {}
-            } message: {
-                Text("Try again.")
-            }
+            } message: { Text("Try again.") }
         }
     }
 
     private func builtInRow(_ widget: BuiltInDashboardWidget) -> some View {
-        Button {
-            add(.builtIn(widget))
-        } label: {
+        Button { add(.builtIn(widget)) } label: {
             HStack(spacing: 12) {
-                Label {
-                    Text(widget.title)
-                } icon: {
+                Label { Text(widget.title) } icon: {
                     Image(systemName: widget.symbol)
                         .foregroundStyle(.tint)
                 }
@@ -145,20 +126,10 @@ struct AddDashboardWidgetSheet: View {
 
     private var createWidgetMenu: some View {
         Menu {
-            Button {
-                onCreateNumeric()
-            } label: {
-                Label("Numeric", systemImage: "number")
-            }
+            Button { onCreateNumeric() } label: { Label("Numeric", systemImage: "number") }
 
-            Button {
-                onCreateChart()
-            } label: {
-                Label("Chart", systemImage: "chart.xyaxis.line")
-            }
-        } label: {
-            Image(systemName: "plus")
-        }
-        .accessibilityLabel("Create Widget")
+            Button { onCreateChart() } label: { Label("Chart", systemImage: "chart.xyaxis.line") }
+        } label: { Image(systemName: "plus") }
+            .accessibilityLabel("Create Widget")
     }
 }

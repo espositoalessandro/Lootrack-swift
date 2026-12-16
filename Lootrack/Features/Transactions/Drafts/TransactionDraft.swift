@@ -13,8 +13,7 @@ struct TransactionDraft {
     var tags: [String] = []
 
     var parsedAmount: Int? {
-        currency?.parseAmount(amount.replacingOccurrences(of: ",", with: "."),
-                              locale: Self.amountEntryLocale)
+        currency?.parseAmount(amount.replacingOccurrences(of: ",", with: "."), locale: Self.amountEntryLocale)
     }
 
     var keypadDigits: String {
@@ -48,8 +47,7 @@ struct TransactionDraft {
         }
 
         categoryId = transaction.categoryId
-        subcategoryId =
-            transaction.subcategoryId
+        subcategoryId = transaction.subcategoryId
         tags = transaction.tags
         type = transaction.type
         occurredOn = transaction.occurredOn

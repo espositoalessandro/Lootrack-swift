@@ -42,8 +42,7 @@ enum TransactionListGrouping {
         let calendar = TransactionDate.calendar
 
         let transactionsByMonth = Dictionary(grouping: transactions) { transaction in
-            calendar.dateInterval(of: .month,
-                                  for: transaction.occurredOn)!.start
+            calendar.dateInterval(of: .month, for: transaction.occurredOn)!.start
         }
 
         return
@@ -61,15 +60,10 @@ enum TransactionListGrouping {
                                                         $0.createdAt > $1.createdAt
                                                     })
                             }
-                            .sorted {
-                                $0.date > $1.date
-                            }
+                            .sorted { $0.date > $1.date }
 
-                    return TransactionMonthGroup(date: monthDate,
-                                                 days: days)
+                    return TransactionMonthGroup(date: monthDate, days: days)
                 }
-                .sorted {
-                    $0.date > $1.date
-                }
+                .sorted { $0.date > $1.date }
     }
 }

@@ -23,13 +23,11 @@ nonisolated struct WidgetValueEvaluator {
         }
         
         // Limits are currency-independent amounts in major units.
-        if let minimumAmount = filter.minimumAmount,
-           currency.majorUnits(for: transaction.amount) < minimumAmount {
+        if let minimumAmount = filter.minimumAmount, currency.majorUnits(for: transaction.amount) < minimumAmount {
             return false
         }
         
-        if let maximumAmount = filter.maximumAmount,
-           currency.majorUnits(for: transaction.amount) > maximumAmount {
+        if let maximumAmount = filter.maximumAmount, currency.majorUnits(for: transaction.amount) > maximumAmount {
             return false
         }
         
@@ -44,8 +42,7 @@ nonisolated struct WidgetValueEvaluator {
         if !filter.tags.isEmpty,
            !transaction.tags.contains(where: { tag in
                filter.tags.contains { tag.caseInsensitiveCompare($0) == .orderedSame }
-           })
-        {
+           }) {
             return false
         }
         

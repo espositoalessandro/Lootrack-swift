@@ -29,14 +29,11 @@ struct EditCategoryView: View {
     private var subcategories: [Subcategory]
 
     private var hasTransactions: Bool {
-        transactions.contains { transaction in
-            transaction.categoryId == category.id
-        }
+        transactions.contains { transaction in transaction.categoryId == category.id }
     }
 
     private var canSave: Bool {
-        let categoryName = draft.name
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let categoryName = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
 
         guard !categoryName.isEmpty else {
             return false
@@ -45,8 +42,7 @@ struct EditCategoryView: View {
         var foundNames = Set<String>()
 
         for subcategory in subcategoryDrafts {
-            let name = subcategory.name
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let name = subcategory.name.trimmingCharacters(in: .whitespacesAndNewlines)
 
             guard !name.isEmpty else {
                 return false
@@ -70,28 +66,19 @@ struct EditCategoryView: View {
 
     var body: some View {
         NavigationStack {
-            CategoryForm(draft: $draft,
-                         typeDisabled: hasTransactions,
-                         subcategories:
-                         $subcategoryDrafts)
+            CategoryForm(draft: $draft, typeDisabled: hasTransactions, subcategories: $subcategoryDrafts)
                 .navigationTitle("Edit Category")
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") {
-                            dismiss()
-                        }
+                        Button("Cancel") { dismiss() }
                     }
 
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Save") {
-                            save()
-                        }
-                        .disabled(!canSave)
+                        Button("Save") { save() }
+                            .disabled(!canSave)
                     }
                 }
-                .task {
-                    loadSubcategoriesIfNeeded()
-                }
+                .task { loadSubcategoriesIfNeeded() }
         }.alert(error: $error) { _ in
             Button("OK") {}
         } message: { error in
@@ -110,13 +97,8 @@ struct EditCategoryView: View {
 
         subcategoryDrafts =
             subcategories
-                .filter { subcategory in
-                    subcategory.categoryId
-                        == category.id
-                }
-                .map { subcategory in
-                    SubcategoryDraft(subcategory: subcategory)
-                }
+                .filter { subcategory in subcategory.categoryId == category.id }
+                .map { subcategory in SubcategoryDraft(subcategory: subcategory) }
     }
 
     private func save() {

@@ -20,16 +20,12 @@ struct EditTransactionView: View {
                 .navigationTitle("Edit Transaction")
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") {
-                            dismiss()
-                        }
+                        Button("Cancel") { dismiss() }
                     }
 
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Save") {
-                            save()
-                        }
-                        .disabled(draft.parsedAmount == nil)
+                        Button("Save") { save() }
+                            .disabled(draft.parsedAmount == nil)
                     }
                 }
         }
@@ -43,9 +39,7 @@ struct EditTransactionView: View {
     }
 
     private func save() {
-        guard let amount = draft.parsedAmount,
-              let currency = draft.currency
-        else {
+        guard let amount = draft.parsedAmount, let currency = draft.currency else {
             return
         }
 

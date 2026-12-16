@@ -66,19 +66,11 @@ struct TransactionListView: View {
     private var subcategories: [Subcategory]
 
     private var categoryNamesById: [UUID: String] {
-        Dictionary(uniqueKeysWithValues:
-            categories.map { category in
-                (category.id,
-                 category.name)
-            })
+        Dictionary(uniqueKeysWithValues: categories.map { category in (category.id, category.name) })
     }
 
     private var subcategoryNamesById: [UUID: String] {
-        Dictionary(uniqueKeysWithValues:
-            subcategories.map { subcategory in
-                (subcategory.id,
-                 subcategory.name)
-            })
+        Dictionary(uniqueKeysWithValues: subcategories.map { subcategory in (subcategory.id, subcategory.name) })
     }
 
     private var filteredTransactions: [Transaction] {
@@ -88,8 +80,7 @@ struct TransactionListView: View {
                 && (tagNames.isEmpty || tagNames.isSubset(of: Tag.normalizedTags(transaction.tags)))
         }
 
-        let query = searchQuery
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
 
         guard !query.isEmpty else { return matchingFilters }
@@ -103,8 +94,7 @@ struct TransactionListView: View {
             let subcategoryName = transaction.subcategoryId.flatMap { subcategoryNames[$0] } ?? ""
             let type = transaction.type == .expense ? "expense" : "income"
 
-            return [transaction.note, categoryName, subcategoryName, type]
-                .joined(separator: " ")
+            return [transaction.note, categoryName, subcategoryName, type].joined(separator: " ")
                 .lowercased()
                 .contains(query)
         }
@@ -121,18 +111,13 @@ struct TransactionListView: View {
                               searchQuery: $searchQuery,
                               selectedTags: $selectedTags,
                               formatMonth: formattedMonth,
-                              addTransaction: { showingAddTransaction = true })
-        {
-            LazyVStack(alignment: .leading,
-                       spacing: 0)
-            {
-                filterPicker
-                    .id(TransactionScrollTarget.top)
+                              addTransaction: { showingAddTransaction = true }) {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                filterPicker.id(TransactionScrollTarget.top)
 
                 ForEach(groups) { month in
                     monthHeader(month)
-                        .id(TransactionScrollTarget
-                            .monthHeader(month.date))
+                        .id(TransactionScrollTarget.monthHeader(month.date))
 
                     ForEach(month.days) { day in
                         dayHeader(day, isFirst: day.id == month.days.first?.id)
@@ -203,9 +188,7 @@ struct TransactionListView: View {
             .padding(.bottom, 18)
     }
 
-    private func dayHeader(_ day: TransactionDayGroup,
-                           isFirst: Bool) -> some View
-    {
+    private func dayHeader(_ day: TransactionDayGroup, isFirst: Bool) -> some View {
         Text(formattedDay(day.date))
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(.secondary)
@@ -215,60 +198,39 @@ struct TransactionListView: View {
     }
 
     private func formattedMonth(_ date: Date) -> String {
-        formattedDate(date,
-                      template: "MMMM y")
+        formattedDate(date, template: "MMMM y")
     }
 
     private func formattedDay(_ date: Date) -> String {
-        formattedDate(date,
-                      template: "EEEE d MMM")
+        formattedDate(date, template: "EEEE d MMM")
     }
 
-    private func formattedDate(_ date: Date,
-                               template: String) -> String
-    {
-        let formatter =
-            DateFormatter()
+    private func formattedDate(_ date: Date, template: String) -> String {
+        let formatter = DateFormatter()
 
-        formatter.locale =
-            locale
+        formatter.locale = locale
 
-        formatter.calendar =
-            TransactionDate.calendar
+        formatter.calendar = TransactionDate.calendar
 
-        formatter.timeZone =
-            TransactionDate.timeZone
+        formatter.timeZone = TransactionDate.timeZone
 
-        formatter.setLocalizedDateFormatFromTemplate(
-            template
-        )
+        formatter.setLocalizedDateFormatFromTemplate(template)
 
-        return formatter.string(
-            from: date
-        )
+        return formatter.string(from: date)
     }
 
     private func monthLabel(_ date: Date) -> String {
-        var format =
-            Date.FormatStyle.dateTime
-                .month(.wide)
-                .year()
+        var format = Date.FormatStyle.dateTime.month(.wide).year()
 
-        format.timeZone =
-            TransactionDate.timeZone
+        format.timeZone = TransactionDate.timeZone
 
         return date.formatted(format)
     }
 
     private func dayLabel(_ date: Date) -> String {
-        var format =
-            Date.FormatStyle.dateTime
-                .weekday(.wide)
-                .day()
-                .month(.abbreviated)
+        var format = Date.FormatStyle.dateTime.weekday(.wide).day().month(.abbreviated)
 
-        format.timeZone =
-            TransactionDate.timeZone
+        format.timeZone = TransactionDate.timeZone
 
         return date.formatted(format)
     }
@@ -277,22 +239,10 @@ struct TransactionListView: View {
 
     private func transactionRow(_ transaction: Transaction) -> some View {
         TransactionRow(transaction: transaction,
-                       categoryName:
-                       transaction.categoryId
-                           .flatMap {
-                               categoryNamesById[$0]
-                           },
-                       subcategoryName:
-                       transaction.subcategoryId
-                           .flatMap {
-                               subcategoryNamesById[$0]
-                           },
-                       onEdit: {
-                           editingTransaction = transaction
-                       },
-                       onDelete: {
-                           delete(transaction)
-                       })
+                       categoryName: transaction.categoryId.flatMap { categoryNamesById[$0] },
+                       subcategoryName: transaction.subcategoryId.flatMap { subcategoryNamesById[$0] },
+                       onEdit: { editingTransaction = transaction },
+                       onDelete: { delete(transaction) })
     }
 
     // MARK: - Delete
@@ -381,84 +331,68 @@ private struct TransactionScrollView<Content: View>: View {
                                             showsAddTransactionFAB: false)
 
         case let .day(_, month), let .transaction(_, month):
-            return TransactionScrollContext(toolbarMonth: month,
-                                            showsAddTransactionFAB: false)
+            return TransactionScrollContext(toolbarMonth: month, showsAddTransactionFAB: false)
         }
     }
 
     var body: some View {
-        ScrollView {
-            content
-        }
-        .syncRefreshable(using: syncCoordinator, waitForRelease: waitForPullRelease) {
-            refreshDidFinish = true
-        }
-        .scrollPosition($position, anchor: .top)
-        .onChange(of: currentContext, initial: true) { _, context in
-            // Only changes to the month title or Add button need a UI update.
-            visibleContext = context
-        }
-        .onScrollPhaseChange { _, phase in
-            isTrackingScroll = phase == .tracking || phase == .interacting
-            if isTrackingScroll {
-                refreshDidFinish = false
-            } else {
-                pullRelease?.yield(())
-                pullRelease?.finish()
+        ScrollView { content }
+            .syncRefreshable(using: syncCoordinator, waitForRelease: waitForPullRelease) {
+                refreshDidFinish = true
             }
-        }
-        .onDisappear {
-            pullRelease?.finish()
-        }
-        .onScrollGeometryChange(for: TransactionScrollGeometry.self) { geometry in
-            TransactionScrollGeometry(offsetY: geometry.contentOffset.y,
-                                      topInset: geometry.contentInsets.top)
-        } action: { previous, current in
-            restoreTopAfterRefresh(previous: previous, current: current)
-        }
-        .swipeActionsContainer()
-        .background(Color(uiColor: .systemGroupedBackground))
-        .scrollDismissesKeyboard(.interactively)
-        .navigationTitle("Transactions")
-        .toolbar {
-            if let toolbarMonth = visibleContext.toolbarMonth {
-                ToolbarItem(placement: .title) {
-                    Text(formatMonth(toolbarMonth))
+            .scrollPosition($position, anchor: .top)
+            .onChange(of: currentContext, initial: true) { _, context in
+                // Only changes to the month title or Add button need a UI update.
+                visibleContext = context
+            }
+            .onScrollPhaseChange { _, phase in
+                isTrackingScroll = phase == .tracking || phase == .interacting
+                if isTrackingScroll {
+                    refreshDidFinish = false
+                } else {
+                    pullRelease?.yield(())
+                    pullRelease?.finish()
                 }
             }
+            .onDisappear { pullRelease?.finish() }
+            .onScrollGeometryChange(for: TransactionScrollGeometry.self) { geometry in
+                TransactionScrollGeometry(offsetY: geometry.contentOffset.y, topInset: geometry.contentInsets.top)
+            } action: { previous, current in restoreTopAfterRefresh(previous: previous, current: current) }
+            .swipeActionsContainer()
+            .background(Color(uiColor: .systemGroupedBackground))
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle("Transactions")
+            .toolbar {
+                if let toolbarMonth = visibleContext.toolbarMonth {
+                    ToolbarItem(placement: .title) { Text(formatMonth(toolbarMonth)) }
+                }
 
-            ToolbarItem(placement: .primaryAction) {
-                Button("Add", systemImage: "plus", action: addTransaction)
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Add", systemImage: "plus", action: addTransaction)
+                }
             }
-        }
-        .searchable(text: $searchQuery,
-                    tokens: $selectedTags,
-                    isPresented: $isSearchPresented,
-                    prompt: "Search transactions")
-        { tag in
-            Label(tag.name, systemImage: "tag")
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            isKeyboardVisible = true
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            isKeyboardVisible = false
-        }
-        .overlay(alignment: .bottom) {
-            if showsAddTransactionFAB {
-                addTransactionFAB
-                    .padding(.bottom, 18)
-                    .transition(.scale(scale: 0.8, anchor: .bottom)
-                        .combined(with: .opacity))
+            .searchable(text: $searchQuery,
+                        tokens: $selectedTags,
+                        isPresented: $isSearchPresented,
+                        prompt: "Search transactions") { tag in Label(tag.name, systemImage: "tag") }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                isKeyboardVisible = true
             }
-        }
-        .animation(.easeInOut(duration: 0.2),
-                   value: showsAddTransactionFAB)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if isSearchPresented, isKeyboardVisible, !tags.isEmpty {
-                tagPicker
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                isKeyboardVisible = false
             }
-        }
+            .overlay(alignment: .bottom) {
+                if showsAddTransactionFAB {
+                    addTransactionFAB.padding(.bottom, 18)
+                        .transition(.scale(scale: 0.8, anchor: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(.easeInOut(duration: 0.2), value: showsAddTransactionFAB)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if isSearchPresented, isKeyboardVisible, !tags.isEmpty {
+                    tagPicker
+                }
+            }
     }
 
     private var tagPicker: some View {
@@ -514,17 +448,13 @@ private struct TransactionScrollView<Content: View>: View {
         return await iterator.next() != nil
     }
 
-    private func restoreTopAfterRefresh(previous: TransactionScrollGeometry,
-                                        current: TransactionScrollGeometry)
-    {
+    private func restoreTopAfterRefresh(previous: TransactionScrollGeometry, current: TransactionScrollGeometry) {
         guard refreshDidFinish, current.topInset < previous.topInset else { return }
 
         refreshDidFinish = false
         // The native refresh inset can retract while the scroll offset stays at the old top.
         guard !isTrackingScroll, current.offsetY + current.topInset < -1 else { return }
 
-        withAnimation {
-            position.scrollTo(edge: .top)
-        }
+        withAnimation { position.scrollTo(edge: .top) }
     }
 }

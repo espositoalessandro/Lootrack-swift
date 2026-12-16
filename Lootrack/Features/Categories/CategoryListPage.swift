@@ -49,47 +49,32 @@ struct CategoryListView: View {
     private var subcategories: [Subcategory]
 
     private var filteredCategories: [Category] {
-        categories.filter { category in
-            matchesFilter(category)
-        }
+        categories.filter { category in matchesFilter(category) }
     }
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading,
-                       spacing: 0)
-            {
+            LazyVStack(alignment: .leading, spacing: 0) {
                 filterPicker
 
                 ForEach(filteredCategories) { category in
                     categoryRow(category)
-                        .padding(.bottom,
-                                 8)
+                        .padding(.bottom, 8)
                 }
             }
-            .padding(.bottom,
-                     16)
+            .padding(.bottom, 16)
         }
         .syncRefreshable(using: syncCoordinator)
         .swipeActionsContainer()
-        .background(Color(uiColor:
-            .systemGroupedBackground))
+        .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("Categories")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button("Add",
-                       systemImage: "plus")
-                {
-                    showingAddCategory = true
-                }
+                Button("Add", systemImage: "plus") { showingAddCategory = true }
             }
         }
-        .sheet(isPresented: $showingAddCategory) {
-            AddCategoryView()
-        }
-        .sheet(item: $editingCategory) { category in
-            EditCategoryView(category: category)
-        }
+        .sheet(isPresented: $showingAddCategory) { AddCategoryView() }
+        .sheet(item: $editingCategory) { category in EditCategoryView(category: category) }
         .alert(error: $error) { _ in Button("OK") {}
         } message: { error in
             if let recoverySuggestion = error.recoverySuggestion {
@@ -101,25 +86,16 @@ struct CategoryListView: View {
     // MARK: - Filter
 
     private var filterPicker: some View {
-        Picker("Category type",
-               selection:
-               $selectedFilter)
-        {
-            ForEach(CategoryListFilter
-                .allCases,
-                id: \.self)
-            { filter in
+        Picker("Category type", selection: $selectedFilter) {
+            ForEach(CategoryListFilter.allCases, id: \.self) { filter in
                 Text(filter.label)
                     .tag(filter)
             }
         }
         .pickerStyle(.segmented)
-        .padding(.horizontal,
-                 16)
-        .padding(.top,
-                 8)
-        .padding(.bottom,
-                 18)
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 18)
     }
 
     private func matchesFilter(_ category: Category) -> Bool {
@@ -128,34 +104,22 @@ struct CategoryListView: View {
             true
 
         case .expense:
-            category.type
-                == .expense
+            category.type == .expense
 
         case .income:
-            category.type
-                == .income
+            category.type == .income
         }
     }
 
     // MARK: - Rows
 
     private func categoryRow(_ category: Category) -> some View {
-        let categorySubcategories =
-            subcategories.filter {
-                $0.categoryId
-                    == category.id
-            }
+        let categorySubcategories = subcategories.filter { $0.categoryId == category.id }
 
         return CategoryRow(category: category,
-                           subcategories:
-                           categorySubcategories,
-                           onEdit: {
-                               editingCategory =
-                                   category
-                           },
-                           onDelete: {
-                               delete(category)
-                           })
+                           subcategories: categorySubcategories,
+                           onEdit: { editingCategory = category },
+                           onDelete: { delete(category) })
     }
 
     // MARK: - Delete

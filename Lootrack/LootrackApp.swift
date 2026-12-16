@@ -26,32 +26,25 @@ struct LootrackApp: App {
 
         do {
             let modelContainer = try ModelContainer(
-                for:
-                    Transaction.self,
-                Category.self,
-                Subcategory.self,
-                Tag.self,
-                Mutation.self,
-                    EntitySyncState.self,
-                    DashboardWidgetRecord.self,
+                for: Transaction.self,
+                                                    Category.self,
+                                                    Subcategory.self,
+                                                    Tag.self,
+                                                    Mutation.self,
+                                                    EntitySyncState.self,
+                                                    DashboardWidgetRecord.self,
                     DashboardWidgetPlacement.self
             )
 
-            try TransactionDateStorageMigration
-                .runIfNeeded(in: modelContainer.mainContext)
+            try TransactionDateStorageMigration.runIfNeeded(in: modelContainer.mainContext)
             try DashboardWidgetRecord.installBuiltIns(in: modelContainer.mainContext)
 
             #if DEBUG
-                SwiftDataDebugLogger.shared
-                    .install(context: modelContainer.mainContext)
+                SwiftDataDebugLogger.shared.install(context: modelContainer.mainContext)
             #endif
 
-            let mutationService = MutationService(
-                modelContext: modelContainer.mainContext
-            )
-            let tagService = TagService(
-                modelContext: modelContainer.mainContext
-            )
+            let mutationService = MutationService(modelContext: modelContainer.mainContext)
+            let tagService = TagService(modelContext: modelContainer.mainContext)
 
             let transactionService = TransactionService(
                 modelContext: modelContainer.mainContext,
@@ -84,14 +77,10 @@ struct LootrackApp: App {
                 .development
             let googleSheetsClient = GoogleSheetsClient()
 
-            let googleAuthorizationService = GoogleAuthorizationService(
-                configuration: googleSheetsConfiguration
-            )
+            let googleAuthorizationService = GoogleAuthorizationService(configuration: googleSheetsConfiguration)
             self.googleAuthorizationService = googleAuthorizationService
 
-            let googlePickerService = GooglePickerService(
-                configuration: googleSheetsConfiguration
-            )
+            let googlePickerService = GooglePickerService(configuration: googleSheetsConfiguration)
 
             let googleSheetSelectionService = GoogleSheetSelectionService(
                 settings: googleSheetSettings,
@@ -108,15 +97,9 @@ struct LootrackApp: App {
                 authorization: googleAuthorizationService,
                 client: googleSheetsClient
             )
-            let localSyncStore = LocalSyncStore(
-                modelContext: modelContainer.mainContext,
-                tagService: tagService
-            )
+            let localSyncStore = LocalSyncStore(modelContext: modelContainer.mainContext, tagService: tagService)
 
-            let syncEngine = SyncEngine(
-                localStore: localSyncStore,
-                provider: googleSheetsProvider
-            )
+            let syncEngine = SyncEngine(localStore: localSyncStore, provider: googleSheetsProvider)
 
             let networkMonitor = NetworkMonitor()
             self.networkMonitor = networkMonitor
@@ -179,55 +162,35 @@ private struct SettingsAwareRootView: View {
 
 private enum TransactionDateStorageMigration {
     private static let version = 1
-    private static let versionKey =
-        "transactionDateStorageVersion"
+    private static let versionKey = "transactionDateStorageVersion"
 
     @MainActor
     static func runIfNeeded(in modelContext: ModelContext) throws {
-        let defaults =
-            UserDefaults.standard
+        let defaults = UserDefaults.standard
 
-        guard defaults.integer(forKey: versionKey)
-            < version
-        else {
+        guard defaults.integer(forKey: versionKey) < version else {
             return
         }
 
-        let sourceCalendar =
-            Calendar.current
+        let sourceCalendar = Calendar.current
 
-        let transactions =
-            try modelContext.fetch(
-                FetchDescriptor<Transaction>()
-            )
+        let transactions = try modelContext.fetch(FetchDescriptor<Transaction>())
 
-        let mutations =
-            try modelContext.fetch(
-                FetchDescriptor<Mutation>()
-            )
+        let mutations = try modelContext.fetch(FetchDescriptor<Mutation>())
 
         try modelContext.transaction {
             for transaction in transactions {
                 transaction.occurredOn =
-                    TransactionDate.canonicalizing(transaction.occurredOn,
-                                                   sourceCalendar:
-                                                   sourceCalendar)
+                    TransactionDate.canonicalizing(transaction.occurredOn, sourceCalendar: sourceCalendar)
             }
 
             for mutation in mutations {
-                mutation.base =
-                    mutation.base?
-                        .normalizingTransactionDate(sourceCalendar:
-                            sourceCalendar)
+                mutation.base = mutation.base?.normalizingTransactionDate(sourceCalendar: sourceCalendar)
 
-                mutation.payload =
-                    mutation.payload
-                        .normalizingTransactionDate(sourceCalendar:
-                            sourceCalendar)
+                mutation.payload = mutation.payload.normalizingTransactionDate(sourceCalendar: sourceCalendar)
             }
         }
 
-        defaults.set(version,
-                     forKey: versionKey)
+        defaults.set(version, forKey: versionKey)
     }
 }

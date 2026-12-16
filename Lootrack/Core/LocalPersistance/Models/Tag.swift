@@ -9,8 +9,7 @@ final class Tag {
     init(_ name: String) {
         let tokens = Self.normalizedTokens(from: name)
 
-        precondition(tokens.count == 1,
-                     "A Tag must contain exactly one non-empty word")
+        precondition(tokens.count == 1, "A Tag must contain exactly one non-empty word")
 
         self.name = tokens[0]
     }
@@ -24,9 +23,7 @@ final class Tag {
                 .lowercased()
                 .capitalized
 
-            guard !normalized.isEmpty,
-                  found.insert(normalized).inserted
-            else {
+            guard !normalized.isEmpty, found.insert(normalized).inserted else {
                 continue
             }
 

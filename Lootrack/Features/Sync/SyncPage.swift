@@ -5,8 +5,7 @@ extension View {
     @ViewBuilder
     func syncRefreshable(using coordinator: SyncCoordinator,
                          waitForRelease: @escaping @MainActor @Sendable () async -> Bool = { true },
-                         onCompletion: @escaping @MainActor @Sendable () -> Void = {}) -> some View
-    {
+                         onCompletion: @escaping @MainActor @Sendable () -> Void = {}) -> some View {
         if coordinator.isProviderReady {
             refreshable {
                 guard await waitForRelease(), !Task.isCancelled else { return }
@@ -57,19 +56,9 @@ extension SyncConflictCandidate {
     fileprivate var title: String {
         switch local {
         case .transaction(let transaction):
-            let note =
-                transaction.note
-                .trimmingCharacters(
-                    in:
-                        .whitespacesAndNewlines
-                )
+            let note = transaction.note.trimmingCharacters(in: .whitespacesAndNewlines)
 
-            return note.isEmpty
-                ? String(
-                    localized:
-                        "Transaction"
-                )
-                : note
+            return note.isEmpty ? String(localized: "Transaction") : note
 
         case .category(let category):
             return category.name
@@ -82,38 +71,23 @@ extension SyncConflictCandidate {
     fileprivate var entityName: String {
         switch key.type {
         case .transaction:
-            String(
-                localized:
-                    "Transaction"
-            )
+            String(localized: "Transaction")
 
         case .category:
-            String(
-                localized:
-                    "Category"
-            )
+            String(localized: "Category")
 
         case .subcategory:
-            String(
-                localized:
-                    "Subcategory"
-            )
+            String(localized: "Subcategory")
         }
     }
 
     fileprivate var message: String {
         switch reason {
         case .diverged:
-            String(
-                localized:
-                    "This item changed both on this device and in Google Sheets."
-            )
+            String(localized: "This item changed both on this device and in Google Sheets.")
 
         case .remoteMissing:
-            String(
-                localized:
-                    "This item exists on this device but is missing from Google Sheets."
-            )
+            String(localized: "This item exists on this device but is missing from Google Sheets.")
 
         case .invalidLocalChain:
             String(
@@ -135,19 +109,10 @@ struct SyncView: View {
     private var mutations: [Mutation]
 
     private var pendingEntities: [PendingEntityChanges] {
-        Dictionary(
-            grouping: mutations,
-            by: {
-                $0.payload.key
-            }
-        )
-        .values
-        .map { mutations in
-            PendingEntityChanges(mutations: mutations)
-        }
-        .sorted {
-            $0.latestMutation.createdAt > $1.latestMutation.createdAt
-        }
+        Dictionary(grouping: mutations, by: { $0.payload.key })
+            .values
+            .map { mutations in PendingEntityChanges(mutations: mutations) }
+            .sorted { $0.latestMutation.createdAt > $1.latestMutation.createdAt }
     }
 
     var body: some View {
@@ -167,8 +132,7 @@ struct SyncView: View {
             HStack {
                 Text("Synchronization")
                 Spacer(minLength: 12)
-                synchronizationStatusLabel
-                    .multilineTextAlignment(.trailing)
+                synchronizationStatusLabel.multilineTextAlignment(.trailing)
             }
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
@@ -190,9 +154,7 @@ struct SyncView: View {
     private var syncActionSection: some View {
         Section {
             Button {
-                Task {
-                    await syncCoordinator.synchronize()
-                }
+                Task { await syncCoordinator.synchronize() }
             } label: {
                 HStack {
                     Spacer()
@@ -203,10 +165,7 @@ struct SyncView: View {
 
                         Text("Synchronizing…")
                     } else {
-                        Label(
-                            "Sync Now",
-                            systemImage: "arrow.triangle.2.circlepath"
-                        )
+                        Label("Sync Now", systemImage: "arrow.triangle.2.circlepath")
                     }
 
                     Spacer()
@@ -222,9 +181,7 @@ struct SyncView: View {
             if !syncCoordinator.isProviderReady {
                 Text("Connect a provider and select a destination to enable sync.")
             } else if networkMonitor.status == .offline {
-                Text(
-                    "Synchronization is unavailable while offline. Your changes are saved locally."
-                )
+                Text("Synchronization is unavailable while offline. Your changes are saved locally.")
             } else if networkMonitor.status == .unknown {
                 Text("Waiting for network status.")
             } else if !syncCoordinator.conflicts.isEmpty {
@@ -239,11 +196,8 @@ struct SyncView: View {
             Section {
                 Label {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(
-                            error.errorDescription
-                                ?? String(localized: "Synchronization failed.")
-                        )
-                        .fontWeight(.medium)
+                        Text(error.errorDescription ?? String(localized: "Synchronization failed."))
+                            .fontWeight(.medium)
 
                         if let recoverySuggestion = error.recoverySuggestion {
                             Text(recoverySuggestion)
@@ -285,29 +239,16 @@ struct SyncView: View {
 
                         HStack {
                             Button {
-                                syncCoordinator.resolveConflict(
-                                    conflict,
-                                    using: .keepRemote
-                                )
-                            } label: {
-                                Text(
-                                    conflict.remote == nil
-                                        ? "Discard local" : "Use remote"
-                                )
-                            }
-                            .buttonStyle(.bordered)
+                                syncCoordinator.resolveConflict(conflict, using: .keepRemote)
+                            } label: { Text(conflict.remote == nil ? "Discard local" : "Use remote") }
+                                .buttonStyle(.bordered)
 
                             Spacer()
 
                             Button {
-                                syncCoordinator.resolveConflict(
-                                    conflict,
-                                    using: .keepLocal
-                                )
-                            } label: {
-                                Text("Keep mine")
-                            }
-                            .buttonStyle(.borderedProminent)
+                                syncCoordinator.resolveConflict(conflict, using: .keepLocal)
+                            } label: { Text("Keep mine") }
+                                .buttonStyle(.borderedProminent)
                         }
                     }
                     .padding(.vertical, 6)
@@ -319,11 +260,7 @@ struct SyncView: View {
                         : "\(syncCoordinator.conflicts.count) conflicts need attention",
                     systemImage: "exclamationmark.triangle"
                 )
-            } footer: {
-                Text(
-                    "Synchronization is paused until these conflicts are resolved."
-                )
-            }
+            } footer: { Text("Synchronization is paused until these conflicts are resolved.") }
         }
     }
 
@@ -362,10 +299,7 @@ struct SyncView: View {
         if !syncCoordinator.conflicts.isEmpty {
             Label("Conflict", systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.red)
-        } else if mutations.isEmpty,
-                  syncCoordinator.isProviderReady,
-                  case .succeeded = syncCoordinator.status
-        {
+        } else if mutations.isEmpty, syncCoordinator.isProviderReady, case .succeeded = syncCoordinator.status {
             Label("Up to date", systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.green)
         } else {
@@ -377,9 +311,7 @@ struct SyncView: View {
     private func title(for pending: PendingEntityChanges) -> String {
         switch pending.entity {
         case .transaction(let transaction):
-            let note = transaction.note.trimmingCharacters(
-                in: .whitespacesAndNewlines
-            )
+            let note = transaction.note.trimmingCharacters(in: .whitespacesAndNewlines)
             return note.isEmpty ? String(localized: "Transaction") : note
 
         case .category(let category):

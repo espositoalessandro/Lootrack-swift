@@ -18,8 +18,7 @@ final class Subcategory: Entity {
          updatedAt: Date = .now,
          deletedAt: Date? = nil,
          categoryId: UUID,
-         name: String)
-    {
+         name: String) {
         self.id = id
         self.createdAt = createdAt
         self.updatedAt = updatedAt

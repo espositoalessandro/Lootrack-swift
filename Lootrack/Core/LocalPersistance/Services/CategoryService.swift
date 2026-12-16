@@ -58,34 +58,22 @@ final class CategoryService {
     private let mutationService: MutationService
     private let subcategoryService: SubcategoryService
 
-    init(modelContext: ModelContext,
-         mutationService: MutationService,
-         subcategoryService: SubcategoryService)
-    {
+    init(modelContext: ModelContext, mutationService: MutationService, subcategoryService: SubcategoryService) {
         self.modelContext = modelContext
         self.mutationService = mutationService
         self.subcategoryService = subcategoryService
     }
 
     @discardableResult
-    func create(name: String,
-                type: TransactionType,
-                note: String) throws -> Category
-    {
+    func create(name: String, type: TransactionType, note: String) throws -> Category {
         do {
             let now = Date.now
-            let category = Category(createdAt: now,
-                                    updatedAt: now,
-                                    type: type,
-                                    name: name,
-                                    note: note)
+            let category = Category(createdAt: now, updatedAt: now, type: type, name: name, note: note)
 
             let snapshot = CategoryDTO(category)
 
             try modelContext.transaction {
-                try mutationService.createMutation(from: nil,
-                                                   to: .category(snapshot),
-                                                   .upsert)
+                try mutationService.createMutation(from: nil, to: .category(snapshot), .upsert)
                 modelContext.insert(category)
             }
 
@@ -106,8 +94,7 @@ final class CategoryService {
                 name: String,
                 type: TransactionType,
                 note: String,
-                subcategories desiredSubcategories: [(id: UUID, name: String)]) throws
-    {
+                subcategories desiredSubcategories: [(id: UUID, name: String)]) throws {
         do {
             let categoryChanged = category.name != name || category.type != type || category.note != note
 
@@ -174,9 +161,7 @@ final class CategoryService {
                                   note: old.note)
 
             try modelContext.transaction {
-                try mutationService.createMutation(from: .category(old),
-                                                   to: .category(new),
-                                                   .delete)
+                try mutationService.createMutation(from: .category(old), to: .category(new), .delete)
 
                 category.deletedAt = now
                 category.updatedAt = now
@@ -210,9 +195,7 @@ final class CategoryService {
                                        note: old.note)
 
             try modelContext.transaction {
-                try mutationService.createMutation(from: .category(old),
-                                                   to: .category(restored),
-                                                   .upsert)
+                try mutationService.createMutation(from: .category(old), to: .category(restored), .upsert)
 
                 category.deletedAt = nil
                 category.updatedAt = now

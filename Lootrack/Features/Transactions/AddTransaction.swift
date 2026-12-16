@@ -19,24 +19,16 @@ struct AddTransactionView: View {
 
     var body: some View {
         NavigationStack {
-            TransactionForm(draft: $draft,
-                            autoSelectCategoryWithAI: true,
-                            autoSelectSubcategoryWithAI: true)
+            TransactionForm(draft: $draft, autoSelectCategoryWithAI: true, autoSelectSubcategoryWithAI: true)
                 .navigationTitle("New Transaction")
                 .toolbar {
-                    ToolbarItem(placement:
-                        .cancellationAction)
-                    {
-                        Button("Cancel") {
-                            dismiss()
-                        }
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { dismiss() }
                     }
 
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Save") {
-                            save()
-                        }
-                        .disabled(draft.parsedAmount == nil)
+                        Button("Save") { save() }
+                            .disabled(draft.parsedAmount == nil)
                     }
                 }
         }
@@ -50,9 +42,7 @@ struct AddTransactionView: View {
     }
 
     private func save() {
-        guard let amount = draft.parsedAmount,
-              let currency = draft.currency
-        else {
+        guard let amount = draft.parsedAmount, let currency = draft.currency else {
             return
         }
 
@@ -61,19 +51,14 @@ struct AddTransactionView: View {
                                           amount: amount,
                                           currency: currency,
                                           note: draft.note,
-                                          occurredOn:
-                                          draft.occurredOn,
-                                          categoryId:
-                                          draft.categoryId,
-                                          subcategoryId:
-                                          draft.subcategoryId,
+                                          occurredOn: draft.occurredOn,
+                                          categoryId: draft.categoryId,
+                                          subcategoryId: draft.subcategoryId,
                                           tags: draft.tags)
 
             dismiss()
         } catch {
-            self.error =
-                error as? TransactionServiceError
-                    ?? .couldNotCreate
+            self.error = error as? TransactionServiceError ?? .couldNotCreate
         }
     }
 }
