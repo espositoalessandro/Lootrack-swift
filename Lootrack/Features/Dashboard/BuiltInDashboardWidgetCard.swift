@@ -349,7 +349,7 @@ struct DashboardNetAmount: View {
         Text(currency.formattedAmount(
             amount,
             locale: settings.resolvedLocale,
-            sign: showsSignAndColor ? .always(showZero: false) : .never
+            sign: showsSignAndColor ? .always(showZero: false) : .automatic
         ))
         .monospacedDigit()
         .foregroundStyle(showsSignAndColor ? Self.color(for: amount) : Color.primary)

@@ -2,8 +2,12 @@ import SwiftData
 import SwiftUI
 
 struct WidgetValueForm: View {
-    private enum AmountField: Hashable {
-        case minimum, maximum
+    private enum Field: Hashable {
+        case tags, minimum, maximum
+    }
+
+    private enum CategoryFilter: Hashable {
+        case categories, subcategories
     }
 
     @Environment(\.dismiss) private var dismiss
@@ -16,7 +20,18 @@ struct WidgetValueForm: View {
     @Query(TagQueries.byName) private var tags: [Tag]
 
     @State private var draft: WidgetValueDraft
-    @FocusState private var focusedAmount: AmountField?
+    @State private var tagQuery = ""
+    @State private var presentedCategoryFilter: CategoryFilter?
+    @FocusState private var focusedField: Field?
+
+    private var trimmedTagQuery: String {
+        tagQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var matchingTags: [String] {
+        let query = trimmedTagQuery
+        return tags.map(\.name).filter { query.isEmpty || $0.localizedCaseInsensitiveContains(query) }
+    }
 
     private var matchingCategories: [Category] {
         categories.filter { draft.transactionType == nil || $0.type == draft.transactionType }
@@ -68,48 +83,51 @@ struct WidgetValueForm: View {
                     }
 
                     if draft.timeRange == .custom {
-                        DatePicker("From", selection: $draft.startDate, displayedComponents: .date)
-                        DatePicker("To", selection: $draft.endDate, displayedComponents: .date)
+                        HStack(alignment: .top, spacing: 10) {
+                            dateField("From", selection: $draft.startDate)
+                            dateField("To", selection: $draft.endDate)
+                        }
                     }
 
                     Picker("Type", selection: $draft.transactionType) {
-                        Text("Any").tag(nil as TransactionType?)
-                        Text("Income").tag(TransactionType.income as TransactionType?)
                         Text("Expense").tag(TransactionType.expense as TransactionType?)
+                        Text("Income").tag(TransactionType.income as TransactionType?)
+                        Text("All").tag(nil as TransactionType?)
                     }
                     .pickerStyle(.segmented)
 
-                    WidgetFilterPicker(title: "Categories",
-                                       options: matchingCategories.map { WidgetFilterOption(id: $0.id, title: $0.name) },
-                                       selection: $draft.categoryIds)
-                    { id in
-                        categories.first { $0.id == id }?.name ?? String(localized: "Unavailable Category")
-                    }
+                    categoryFilters
+                    tagFilter
 
-                    WidgetFilterPicker(title: "Subcategories",
-                                       options: subcategoryOptions,
-                                       selection: $draft.subcategoryIds)
-                    { id in
-                        subcategories.first { $0.id == id }?.name ?? String(localized: "Unavailable Subcategory")
+                    HStack(spacing: 10) {
+                        amountField("Minimum Amount", text: $draft.minimumAmount, field: .minimum)
+                        amountField("Maximum Amount", text: $draft.maximumAmount, field: .maximum)
                     }
-
-                    WidgetFilterPicker(title: "Tags",
-                                       options: tags.map { WidgetFilterOption(id: $0.name, title: $0.name) },
-                                       selection: $draft.tags)
-                    { tag in
-                        tag
-                    }
-
-                    amountField("Minimum Amount", text: $draft.minimumAmount, field: .minimum)
-                    amountField("Maximum Amount", text: $draft.maximumAmount, field: .maximum)
                 } header: {
                     Text("Transaction Filters")
                 } footer: {
                     Text("Within each filter, any selected item can match. All configured filters must match.")
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if focusedField == .tags {
+                    let names = matchingTags
+                    if !names.isEmpty || (trimmedTagQuery.isEmpty && !draft.tags.isEmpty) {
+                        tagSuggestions(names)
+                    }
+                }
+            }
             .navigationTitle("Configure Value")
             .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(item: $presentedCategoryFilter) { filter in
+                switch filter {
+                case .categories:
+                    categoryPicker.selectionPage
+                case .subcategories:
+                    subcategoryPicker.selectionPage
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
@@ -124,14 +142,10 @@ struct WidgetValueForm: View {
                     }
                     .disabled(!draft.isValid(currency: currency))
                 }
-
-                ToolbarItemGroup(placement: .keyboard) {
-                    if focusedAmount != nil {
-                        Spacer()
-                        Button("Done") {
-                            focusedAmount = nil
-                        }
-                    }
+            }
+            .onChange(of: focusedField) { _, field in
+                if field != .tags {
+                    tagQuery = ""
                 }
             }
             .onChange(of: draft.transactionType) { _, _ in
@@ -144,13 +158,137 @@ struct WidgetValueForm: View {
         }
     }
 
-    private func amountField(_ title: LocalizedStringKey, text: Binding<String>, field: AmountField) -> some View {
-        LabeledContent(title) {
+    private var categoryFilters: some View {
+        HStack(spacing: 10) {
+            categoryPicker
+            subcategoryPicker
+        }
+    }
+
+    private var categoryPicker: WidgetFilterPicker<UUID> {
+        WidgetFilterPicker(
+            title: "Categories",
+            options: matchingCategories.map { WidgetFilterOption(id: $0.id, title: $0.name) },
+            selection: $draft.categoryIds,
+            onOpen: { presentedCategoryFilter = .categories }
+        ) { id in
+            categories.first { $0.id == id }?.name ?? String(localized: "Unavailable Category")
+        }
+    }
+
+    private var subcategoryPicker: WidgetFilterPicker<UUID> {
+        WidgetFilterPicker(
+            title: "Subcategories",
+            options: subcategoryOptions,
+            selection: $draft.subcategoryIds,
+            onOpen: { presentedCategoryFilter = .subcategories }
+        ) { id in
+            subcategories.first { $0.id == id }?.name ?? String(localized: "Unavailable Subcategory")
+        }
+    }
+
+    private var tagFilter: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+
+                TextField("Search tags", text: $tagQuery)
+                    .focused($focusedField, equals: .tags)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.done)
+                    .onSubmit { focusedField = nil }
+            }
+            .frame(minHeight: 32)
+
+            if !draft.tags.isEmpty {
+                FlowLayout {
+                    ForEach(draft.tags.sorted(), id: \.self) { tag in
+                        Chip(tag, trailingSystemImage: "xmark.circle.fill") {
+                            draft.tags.remove(tag)
+                        }
+                        .accessibilityLabel(Text("Remove tag \(tag)"))
+                    }
+                }
+            }
+        }
+    }
+
+    private func tagSuggestions(_ names: [String]) -> some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                if trimmedTagQuery.isEmpty {
+                    let allSelected = draft.tags.isSuperset(of: names)
+                    let title = allSelected ? String(localized: "Deselect All") : String(localized: "Select All")
+                    Button {
+                        if allSelected {
+                            draft.tags.removeAll()
+                        } else {
+                            draft.tags.formUnion(names)
+                        }
+                    } label: {
+                        Chip(title)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                ForEach(names, id: \.self) { name in
+                    let isSelected = draft.tags.contains(name)
+                    Button {
+                        if isSelected {
+                            draft.tags.remove(name)
+                        } else {
+                            draft.tags.insert(name)
+                        }
+                    } label: {
+                        Chip(name, leadingSystemImage: isSelected ? "checkmark" : "tag")
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(name)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .scrollIndicators(.hidden)
+        .background(.regularMaterial)
+        .accessibilityLabel("Filter by tag")
+    }
+
+    private func dateField(_ title: LocalizedStringKey, selection: Binding<Date>) -> some View {
+        VStack(spacing: 4) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+
+            DatePicker(title, selection: selection, displayedComponents: .date)
+                .datePickerStyle(.compact)
+                .labelsHidden()
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func amountField(_ title: LocalizedStringKey, text: Binding<String>, field: Field) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+
             TextField("Any", text: text)
                 .keyboardType(.decimalPad)
-                .multilineTextAlignment(.trailing)
-                .focused($focusedAmount, equals: field)
+                .focused($focusedField, equals: field)
+                .accessibilityLabel(title)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -163,10 +301,21 @@ private struct WidgetFilterPicker<ID: Hashable>: View {
     let title: LocalizedStringKey
     let options: [WidgetFilterOption<ID>]
     @Binding var selection: Set<ID>
+    let onOpen: () -> Void
     let unavailableTitle: (ID) -> String
 
     private var availableIDs: Set<ID> {
         Set(options.map(\.id))
+    }
+
+    private var selectionTitle: Text {
+        if selection.isEmpty {
+            Text(title)
+        } else if selection.count == 1, let id = selection.first {
+            Text(options.first { $0.id == id }?.title ?? unavailableTitle(id))
+        } else {
+            Text("\(selection.count) selected")
+        }
     }
 
     private var listedOptions: [WidgetFilterOption<ID>] {
@@ -176,55 +325,64 @@ private struct WidgetFilterPicker<ID: Hashable>: View {
         return options + unavailable.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
 
-    var body: some View {
-        NavigationLink {
-            List {
-                Section {
-                    selectionRow(String(localized: "Any"), selected: selection.isEmpty) {
+    var selectionPage: some View {
+        List {
+            Section {
+                selectionRow(String(localized: "Any"), selected: selection.isEmpty) {
+                    selection.removeAll()
+                }
+
+                let ids = availableIDs
+                let allSelected = !selection.isEmpty && ids.isSubset(of: selection)
+                let bulkActionTitle: LocalizedStringKey = allSelected ? "Deselect All" : "Select All"
+                Button(bulkActionTitle) {
+                    if allSelected {
                         selection.removeAll()
-                    }
-
-                    let ids = availableIDs
-                    let allSelected = !selection.isEmpty && ids.isSubset(of: selection)
-                    let bulkActionTitle: LocalizedStringKey = allSelected ? "Deselect All" : "Select All"
-                    Button(bulkActionTitle) {
-                        if allSelected {
-                            selection.removeAll()
-                        } else {
-                            selection.formUnion(ids)
-                        }
-                    }
-                    .disabled(ids.isEmpty && selection.isEmpty)
-                }
-
-                Section {
-                    ForEach(listedOptions) { option in
-                        let selected = selection.contains(option.id)
-                        selectionRow(option.title, selected: selected) {
-                            if selected {
-                                selection.remove(option.id)
-                            } else {
-                                selection.insert(option.id)
-                            }
-                        }
+                    } else {
+                        selection.formUnion(ids)
                     }
                 }
+                .disabled(ids.isEmpty && selection.isEmpty)
             }
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-        } label: {
-            LabeledContent {
-                if selection.isEmpty {
-                    Text("Any")
-                } else if selection.count == 1, let id = selection.first {
-                    Text(options.first { $0.id == id }?.title ?? unavailableTitle(id))
-                } else {
-                    Text("\(selection.count) selected")
+
+            Section {
+                ForEach(listedOptions) { option in
+                    let selected = selection.contains(option.id)
+                    selectionRow(option.title, selected: selected) {
+                        if selected {
+                            selection.remove(option.id)
+                        } else {
+                            selection.insert(option.id)
+                        }
+                    }
                 }
-            } label: {
-                Text(title)
             }
         }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    var body: some View {
+        Button(action: onOpen) {
+            HStack(spacing: 6) {
+                selectionTitle
+                    .foregroundStyle(selection.isEmpty ? .secondary : .primary)
+                    .lineLimit(1)
+
+                Spacer(minLength: 0)
+
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(.quaternary, in: .rect(cornerRadius: 10))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityValue(selectionTitle, isEnabled: !selection.isEmpty)
     }
 
     private func selectionRow(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {

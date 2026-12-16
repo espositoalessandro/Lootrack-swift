@@ -26,7 +26,7 @@ struct WidgetValueDraft: Identifiable, Equatable {
     var timeRange: WidgetDraftTimeRange = .currentMonth
     var startDate = Date.now
     var endDate = Date.now
-    var transactionType: TransactionType?
+    var transactionType: TransactionType? = .expense
     var categoryIds: Set<UUID> = []
     var subcategoryIds: Set<UUID> = []
     var tags: Set<String> = []
@@ -172,6 +172,7 @@ struct WidgetDraft: Equatable {
     var chartStyle: WidgetChartStyle = .line
     var showOverallValue = false
     var showSignedOverallValue = false
+    var colorGraphBySign = false
     private var selectedChartZoom: Double?
     var chartZoom: Double {
         get { selectedChartZoom ?? chartStyle.defaultZoom }
@@ -194,6 +195,7 @@ struct WidgetDraft: Equatable {
         chartStyle = widget.chartStyle ?? .line
         showOverallValue = widget.showOverallValue ?? false
         showSignedOverallValue = widget.showSignedOverallValue ?? false
+        colorGraphBySign = widget.colorGraphBySign ?? false
         selectedChartZoom = widget.chartZoom.map { min(1, max(0, $0)) }
         values = [WidgetValueDraft(value: widget.primaryValue)]
             + widget.additionalValues.map { WidgetValueDraft(value: $0.value) }
@@ -246,6 +248,7 @@ struct WidgetDraft: Equatable {
                                          chartStyle: type == .chart ? chartStyle : nil,
                                          chartZoom: type == .chart ? chartZoom : nil,
                                          showOverallValue: showOverallValue,
-                                         showSignedOverallValue: showSignedOverallValue)
+                                         showSignedOverallValue: showSignedOverallValue,
+                                         colorGraphBySign: colorGraphBySign)
     }
 }

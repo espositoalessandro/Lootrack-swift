@@ -122,8 +122,12 @@ struct WidgetCreationPage: View {
                     }
 
                     Toggle("Show Overall Value", isOn: $draft.showOverallValue)
+                    if draft.showOverallValue {
+                        Toggle("Show Sign and Color", isOn: $draft.showSignedOverallValue)
+                    }
+                    Toggle("Color Graph by Sign", isOn: $draft.colorGraphBySign)
+                } else {
                     Toggle("Show Sign and Color", isOn: $draft.showSignedOverallValue)
-                        .disabled(!draft.showOverallValue)
                 }
             }
 
@@ -242,7 +246,8 @@ struct WidgetCreationPage: View {
             chartStyle: type == .chart ? draft.chartStyle : nil,
             chartZoom: type == .chart ? draft.chartZoom : nil,
             showOverallValue: draft.showOverallValue,
-            showSignedOverallValue: draft.showSignedOverallValue
+            showSignedOverallValue: draft.showSignedOverallValue,
+            colorGraphBySign: draft.colorGraphBySign
         )
         definition.title = title.isEmpty ? String(localized: "Untitled Widget") : title
 

@@ -127,11 +127,13 @@ nonisolated struct DashboardWidgetDefinition: Identifiable, Codable, Hashable, S
     var chartZoom: Double?
     var showOverallValue: Bool?
     var showSignedOverallValue: Bool?
+    var colorGraphBySign: Bool?
 
     private enum CodingKeys: String, CodingKey {
         case id, title, description, type, primaryValue, additionalValues, grouping, chartStyle, chartZoom
         case showOverallValue = "showOverallTotal"
         case showSignedOverallValue = "showSignedOverallTotal"
+        case colorGraphBySign
     }
     
     var width: DashboardWidgetWidth {
@@ -154,7 +156,8 @@ nonisolated struct DashboardWidgetDefinition: Identifiable, Codable, Hashable, S
         chartStyle: WidgetChartStyle? = nil,
         chartZoom: Double? = nil,
         showOverallValue: Bool = false,
-        showSignedOverallValue: Bool = false
+        showSignedOverallValue: Bool = false,
+        colorGraphBySign: Bool = false
     ) {
         self.id = id
         self.title = title
@@ -166,7 +169,8 @@ nonisolated struct DashboardWidgetDefinition: Identifiable, Codable, Hashable, S
         self.chartStyle = type == .chart ? chartStyle ?? .line : nil
         self.chartZoom = self.chartStyle.map { chartZoom ?? $0.defaultZoom }
         self.showOverallValue = type == .chart ? showOverallValue : nil
-        self.showSignedOverallValue = type == .chart ? showSignedOverallValue : nil
+        self.showSignedOverallValue = showSignedOverallValue
+        self.colorGraphBySign = type == .chart ? colorGraphBySign : nil
     }
 }
 

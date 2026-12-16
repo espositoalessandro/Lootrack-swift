@@ -11,6 +11,7 @@ struct DashboardWidgetCard: View {
     @ScaledMetric(relativeTo: .caption2) private var extraDateLabelHeight: CGFloat = 14
     @ScaledMetric(relativeTo: .caption2) private var dateLabelFontSize: CGFloat = 11
     @State private var plotWidth: CGFloat = 0
+    @State private var zeroPosition: CGFloat?
     
     let widget: DashboardWidgetDefinition
     let result: DashboardWidgetResult
@@ -45,12 +46,14 @@ struct DashboardWidgetCard: View {
         case .numeric(let amount):
             Spacer(minLength: 0)
             
-            Text(settings.formattedAmount(amount, currency: currency))
-                .font(.title2)
-                .fontWeight(.bold)
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+            DashboardNetAmount(
+                amount: amount,
+                currency: currency,
+                showsSignAndColor: widget.showSignedOverallValue == true
+            )
+            .font(.title2.weight(.bold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
             
         case .chart(let points, let overallValue):
             VStack(alignment: .leading, spacing: 10) {
@@ -75,6 +78,7 @@ struct DashboardWidgetCard: View {
             // rather than elapsed time so gaps do not take up chart space.
             let count = Double(points.count)
             let style = widget.chartStyle ?? .line
+            let lineStyle = style == .line ? lineColor(for: points) : AnyShapeStyle(Color.accentColor)
             let zoom = count > 1 ? min(1, max(0, widget.chartZoom ?? style.defaultZoom)) : 0
 
             // Wide shows up to half the periods, capped at twenty, with room for at least one.
@@ -102,7 +106,7 @@ struct DashboardWidgetCard: View {
                         yStart: .value("Value", min(0, amount)),
                         yEnd: .value("Value", max(0, amount))
                     )
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(graphColor(for: point.amount))
                     .cornerRadius(2)
                     .accessibilityLabel(Text(point.date, format: axisDateFormat))
                     .accessibilityValue(Text(settings.formattedAmount(point.amount, currency: currency)))
@@ -112,8 +116,9 @@ struct DashboardWidgetCard: View {
                         x: .value("Period", position),
                         y: .value("Value", currency.majorUnits(for: point.amount))
                     )
-                    .foregroundStyle(Color.accentColor)
-                    .interpolationMethod(.catmullRom)
+                    .foregroundStyle(lineStyle)
+                    .alignsMarkStylesWithPlotArea()
+                    .interpolationMethod(.linear)
                     .lineStyle(StrokeStyle(lineWidth: 1.5))
                     .accessibilityLabel(Text(point.date, format: axisDateFormat))
                     .accessibilityValue(Text(settings.formattedAmount(point.amount, currency: currency)))
@@ -123,7 +128,7 @@ struct DashboardWidgetCard: View {
                             x: .value("Period", position),
                             y: .value("Value", currency.majorUnits(for: point.amount))
                         )
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(graphColor(for: point.amount))
                         .symbolSize(16)
                     }
                 }
@@ -163,6 +168,14 @@ struct DashboardWidgetCard: View {
                     } action: { width in
                         plotWidth = width
                     }
+                    .onGeometryChange(for: CGFloat?.self) { geometry in
+                        guard let frame = proxy.plotFrame,
+                              let zero = proxy.position(forY: Decimal.zero),
+                              geometry[frame].height > 0 else { return nil }
+                        return min(1, max(0, zero / geometry[frame].height))
+                    } action: { position in
+                        zeroPosition = position
+                    }
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
@@ -181,6 +194,26 @@ struct DashboardWidgetCard: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 146, alignment: .leading)
         }
+    }
+
+    private func graphColor(for amount: Int) -> Color {
+        widget.colorGraphBySign == true ? DashboardNetAmount.color(for: amount) : .accentColor
+    }
+
+    private func lineColor(for points: [DashboardWidgetChartPoint]) -> AnyShapeStyle {
+        guard widget.colorGraphBySign == true else { return AnyShapeStyle(Color.accentColor) }
+        let hasPositive = points.contains { $0.amount > 0 }
+        let hasNegative = points.contains { $0.amount < 0 }
+        guard hasPositive, hasNegative else {
+            return AnyShapeStyle(hasPositive ? Color.green : hasNegative ? Color.red : Color.primary)
+        }
+        guard let zeroPosition else { return AnyShapeStyle(Color.primary) }
+        return AnyShapeStyle(LinearGradient(stops: [
+            .init(color: .green, location: 0),
+            .init(color: .green, location: zeroPosition),
+            .init(color: .red, location: zeroPosition),
+            .init(color: .red, location: 1)
+        ], startPoint: .top, endPoint: .bottom))
     }
 
     private func dateMarks(for labels: [String], domain: ClosedRange<Double>, visibleLength: Double) -> [Double: Int] {
