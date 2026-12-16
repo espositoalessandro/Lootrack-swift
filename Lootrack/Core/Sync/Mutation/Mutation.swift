@@ -4,6 +4,7 @@ import SwiftData
 nonisolated enum SyncEntityType: String, Codable, Hashable {
     case transaction
     case category
+    case subcategory
 }
 
 nonisolated enum SyncOperation: String, Codable, Equatable {
@@ -19,32 +20,57 @@ nonisolated struct SyncEntityKey: Hashable, Codable {
 nonisolated enum EntitySnapshot: Codable, Equatable, Identifiable {
     case transaction(TransactionDTO)
     case category(CategoryDTO)
+    case subcategory(SubcategoryDTO)
 
     var id: UUID {
         switch self {
-        case .transaction(let transaction):
+        case let .transaction(transaction):
             transaction.id
 
-        case .category(let category):
+        case let .category(category):
             category.id
+
+        case let .subcategory(subcategory):
+            subcategory.id
         }
     }
 
     var type: SyncEntityType {
         switch self {
         case .transaction:
-            return .transaction
+            .transaction
 
         case .category:
-            return .category
+            .category
+
+        case .subcategory:
+            .subcategory
         }
     }
 
     var key: SyncEntityKey {
-        SyncEntityKey(
-            type: type,
-            id: id
-        )
+        SyncEntityKey(type: type, id: id)
+    }
+
+    func normalizingTransactionDate(sourceCalendar: Calendar) -> EntitySnapshot {
+        guard case let .transaction(transaction) = self else {
+            return self
+        }
+
+        return .transaction(TransactionDTO(id: transaction.id,
+                                           createdAt: transaction.createdAt,
+                                           updatedAt: transaction.updatedAt,
+                                           deletedAt: transaction.deletedAt,
+                                           type: transaction.type,
+                                           amount: transaction.amount,
+                                           currencyCode: transaction.currencyCode,
+                                           note: transaction.note,
+                                           occurredOn:
+                                           TransactionDate.canonicalizing(transaction.occurredOn,
+                                                                          sourceCalendar: sourceCalendar),
+                                           categoryId: transaction.categoryId,
+                                           subcategoryId: transaction.subcategoryId,
+                                           tags: transaction.tags))
     }
 }
 
@@ -52,22 +78,24 @@ nonisolated enum EntitySnapshot: Codable, Equatable, Identifiable {
 final class Mutation: ImmutableEntity {
     @Attribute(.unique)
     var id: UUID
+
     var operation: SyncOperation
+
     var expectedRevision: Int?
     var expectedMutationId: UUID?
+
     var createdAt: Date
+
     var base: EntitySnapshot?
     var payload: EntitySnapshot
 
-    init(
-        id: UUID = UUID(),
-        from base: EntitySnapshot?,
-        to payload: EntitySnapshot,
-        operation: SyncOperation,
-        expectedRevision: Int? = nil,
-        expectedMutationId: UUID? = nil,
-        createdAt: Date = .now
-    ) {
+    init(id: UUID = UUID(),
+         from base: EntitySnapshot?,
+         to payload: EntitySnapshot,
+         operation: SyncOperation,
+         expectedRevision: Int? = nil,
+         expectedMutationId: UUID? = nil,
+         createdAt: Date = .now) {
         self.id = id
         self.operation = operation
         self.expectedRevision = expectedRevision
@@ -82,28 +110,22 @@ final class Mutation: ImmutableEntity {
 final class EntitySyncState {
     @Attribute(.unique)
     var entityId: UUID
+
     var entityType: SyncEntityType
     var lastMutationId: UUID?
     var revision: Int
+
     var key: SyncEntityKey {
-        SyncEntityKey(
-            type: entityType,
-            id: entityId
-        )
+        SyncEntityKey(type: entityType, id: entityId)
     }
 
-    init(
-        key: SyncEntityKey,
-        lastMutationId: UUID? = nil,
-        revision: Int
-    ) {
-        self.entityId = key.id
-        self.entityType = key.type
+    init(key: SyncEntityKey, lastMutationId: UUID? = nil, revision: Int) {
+        entityId = key.id
+        entityType = key.type
         self.lastMutationId = lastMutationId
         self.revision = revision
     }
 }
-
 
 nonisolated struct MutationDTO: Codable, Identifiable {
     let id: UUID
@@ -130,33 +152,33 @@ nonisolated struct MutationDTO: Codable, Identifiable {
 extension MutationDTO {
     @MainActor
     init(_ mutation: Mutation) {
-        self.id = mutation.id
-        self.operation = mutation.operation
-        self.expectedRevision = mutation.expectedRevision
-        self.expectedMutationId = mutation.expectedMutationId
-        self.createdAt = mutation.createdAt
-        self.base = mutation.base
-        self.payload = mutation.payload
+        id = mutation.id
+        operation = mutation.operation
+        expectedRevision = mutation.expectedRevision
+        expectedMutationId = mutation.expectedMutationId
+        createdAt = mutation.createdAt
+        base = mutation.base
+        payload = mutation.payload
     }
 }
 
 struct PendingEntityChanges: Identifiable {
     let mutations: [Mutation]
-    
+
     init(mutations: [Mutation]) {
         precondition(!mutations.isEmpty)
-        
-        self.mutations = mutations
+
+        self.mutations = mutations.sorted { ($0.expectedRevision ?? 0) < ($1.expectedRevision ?? 0) }
     }
-    
+
     var id: SyncEntityKey {
         latestMutation.payload.key
     }
-    
+
     var entity: EntitySnapshot {
         latestMutation.payload
     }
-    
+
     var latestMutation: Mutation {
         mutations.last!
     }

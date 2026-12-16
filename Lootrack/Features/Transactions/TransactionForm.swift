@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 import SwiftUI
 
-private enum CategorySelectionOrigin {
+private enum AISelectionOrigin {
     case none
     case ai
     case human
@@ -13,37 +13,90 @@ enum TransactionFormField: Hashable {
     case description
 }
 
+private enum TransactionFormScrollTarget: Hashable {
+    case tags
+}
+
 struct TransactionForm: View {
     @Binding var draft: TransactionDraft
 
     let autoSelectCategoryWithAI: Bool
-    let quickAmountEntry: Bool
+    let autoSelectSubcategoryWithAI: Bool
 
     @Query(CategoryQueries.activeByName)
     private var categories: [Category]
 
-    @FocusState private var focusedField: TransactionFormField?
+    @Query(SubcategoryQueries.activeByName)
+    private var subcategories: [Subcategory]
 
-    @State private var categoryAISelector = CategoryAISelector()
-    @State private var categorySelectionOrigin: CategorySelectionOrigin = .none
-    @State private var aiSelectionTask: Task<Void, Never>?
-    @State private var activeAIRequestId: UUID?
-    @State private var isSelectingCategoryWithAI = false
+    @Query(TagQueries.byName)
+    private var tags: [Tag]
 
-    init(
-        draft: Binding<TransactionDraft>,
-        autoSelectCategoryWithAI: Bool = false,
-        quickAmountEntry: Bool = false
-    ) {
-        self._draft = draft
+    @FocusState
+    private var focusedField: TransactionFormField?
+
+    @State private var editingCategory: Category?
+
+    // MARK: - AI Selectors
+
+    @State
+    private var categoryAISelector = CategoryAISelector()
+
+    @State
+    private var subcategoryAISelector = SubcategoryAISelector()
+
+    // MARK: - Selection Ownership
+
+    @State
+    private var categorySelectionOrigin: AISelectionOrigin = .none
+
+    @State
+    private var subcategorySelectionOrigin: AISelectionOrigin = .none
+
+    // MARK: - Category AI State
+
+    @State
+    private var categoryAISelectionTask: Task<Void, Never>?
+
+    @State
+    private var activeCategoryAIRequestId: UUID?
+
+    @State
+    private var isSelectingCategoryWithAI = false
+
+    // MARK: - Subcategory AI State
+
+    @State
+    private var subcategoryAISelectionTask: Task<Void, Never>?
+
+    @State
+    private var activeSubcategoryAIRequestId: UUID?
+
+    @State
+    private var isSelectingSubcategoryWithAI = false
+
+    init(draft: Binding<TransactionDraft>,
+         autoSelectCategoryWithAI: Bool = false,
+         autoSelectSubcategoryWithAI: Bool = false) {
+        _draft = draft
+
         self.autoSelectCategoryWithAI = autoSelectCategoryWithAI
-        self.quickAmountEntry = quickAmountEntry
+
+        self.autoSelectSubcategoryWithAI = autoSelectSubcategoryWithAI
     }
 
+    // MARK: - Available Values
+
     private var matchingCategories: [Category] {
-        categories.filter { category in
-            category.type == draft.type
+        categories.filter { category in category.type == draft.type }
+    }
+
+    private var matchingSubcategories: [Subcategory] {
+        guard let categoryId = draft.categoryId else {
+            return []
         }
+
+        return subcategories.filter { subcategory in subcategory.categoryId == categoryId }
     }
 
     private var selectedCategory: Category? {
@@ -51,242 +104,378 @@ struct TransactionForm: View {
             return nil
         }
 
-        return matchingCategories.first { category in
-            category.id == categoryId
-        }
+        return categories.first { category in category.id == categoryId }
     }
+
+    private var selectedSubcategory: Subcategory? {
+        matchingSubcategories.first { $0.id == draft.subcategoryId }
+    }
+
+    // MARK: - Picker Bindings
 
     private var categorySelection: Binding<UUID?> {
-        Binding(
-            get: {
-                draft.categoryId
-            },
-            set: { categoryId in
-                // This setter is only invoked by the Picker,
-                // so this is explicitly a human choice.
-                cancelAISelection()
+        Binding(get: { draft.categoryId },
+                set: { categoryId in
+                    /*
+                     * This setter is invoked by the
+                     * Picker, therefore this is an
+                     * explicitly human-owned choice.
+                     */
 
-                draft.categoryId = categoryId
-                categorySelectionOrigin = .human
-            }
-        )
+                    cancelCategoryAISelection()
+                    cancelSubcategoryAISelection()
+
+                    setCategory(categoryId, origin: .human)
+
+                    /*
+                     * A manually selected category can
+                     * still have its subcategory inferred.
+                     */
+                    prewarmSubcategoryAI()
+                    scheduleSubcategoryAISelection()
+                })
     }
 
+    private var subcategorySelection: Binding<UUID?> {
+        Binding(get: { draft.subcategoryId },
+                set: { subcategoryId in
+                    /*
+                     * Once the user touches this Picker,
+                     * AFM no longer owns the field.
+                     */
+
+                    cancelSubcategoryAISelection()
+
+                    setSubcategory(subcategoryId, origin: .human)
+                })
+    }
+
+    // MARK: - Body
+
     var body: some View {
-        Form {
-            Section("Transaction") {
-                if quickAmountEntry {
-                    TransactionAmountInput(
-                        amount: $draft.amount,
-                        focus: $focusedField
-                    )
-                    .listRowSeparator(.hidden, edges: .bottom)
-                } else {
-                    TextField(
-                        "Amount",
-                        text: $draft.amount
-                    )
-                    .keyboardType(.decimalPad)
-                }
+        ScrollViewReader { proxy in
+            Form {
+                Section {
+                    TransactionAmountInput(draft: $draft, focus: $focusedField)
+                        .listRowBackground(TransactionTypeRowBackground(type: draft.type, position: .top))
+                        .listRowInsets(.bottom, 2)
+                        .listRowSeparator(.hidden, edges: .bottom)
 
-                TextField(
-                    "Description",
-                    text: $draft.note
-                )
-                .focused(
-                    $focusedField,
-                    equals: .description
-                )
-                .onChange(of: draft.note) {
-                    descriptionDidChange()
-                }
+                    TextField("Description", text: $draft.note)
+                        .focused($focusedField, equals: .description)
+                        .onChange(of: draft.note) { descriptionDidChange() }
+                        .listRowBackground(TransactionTypeRowBackground(type: draft.type, position: .middle))
 
-                Picker(
-                    "Type",
-                    selection: $draft.type
-                ) {
-                    Text("Expense")
-                        .tag(TransactionType.expense)
+                    Picker("Type", selection: $draft.type) {
+                        Text("Expense")
+                            .tag(TransactionType.expense)
 
-                    Text("Income")
-                        .tag(TransactionType.income)
-                }
-                .pickerStyle(.segmented)
-                .onChange(of: draft.type) {
-                    transactionTypeDidChange()
-                }
-
-                Picker(
-                    selection: categorySelection
-                ) {
-                    Text("Uncategorized")
-                        .tag(UUID?.none)
-
-                    ForEach(matchingCategories) { category in
-                        HStack(spacing: 5) {
-                            Text(category.name)
-
-                            if categorySelectionOrigin == .ai,
-                                draft.categoryId == category.id
-                            {
-                                Image(systemName: "sparkles")
-                            }
-                        }
-                        .tag(Optional(category.id))
+                        Text("Income")
+                            .tag(TransactionType.income)
                     }
-                } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("Category")
+                    .pickerStyle(.segmented)
+                    .onChange(of: draft.type) { transactionTypeDidChange() }
+                    .listRowBackground(TransactionTypeRowBackground(type: draft.type, position: .bottom))
 
-                        if isSelectingCategoryWithAI {
-                            Image(systemName: "apple.intelligence")
-                                .foregroundStyle(
-                                    LinearGradient(
-                                        colors: [
-                                            .pink,
-                                            .purple,
-                                            .blue,
-                                            .cyan,
-                                        ],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                                .symbolEffect(
-                                    .breathe,
-                                    options: .repeat(.continuous),
-                                    isActive: isSelectingCategoryWithAI
-                                )
-                            Text("Selecting...")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
+                    HStack(spacing: 10) {
+                        categoryPicker
+                        subcategoryPicker
                     }
-                }
 
-                DatePicker(
-                    "Occurred on",
-                    selection: $draft.occurredOn,
-                    displayedComponents: .date
-                )
+                    DatePicker("Occurred on", selection: $draft.occurredOn, displayedComponents: .date)
+                        .environment(\.timeZone, TransactionDate.timeZone)
+
+                    TagInput(tags: $draft.tags,
+                             availableTags: tags,
+                             onNeedsVisibility: {
+                                 withAnimation(.easeInOut(duration: 0.2)) {
+                                     proxy.scrollTo(TransactionFormScrollTarget.tags, anchor: .bottom)
+                                 }
+                             })
+                             .id(TransactionFormScrollTarget.tags)
+                }
             }
         }
         .task {
             if autoSelectCategoryWithAI {
-                categoryAISelector.prewarm(
-                    categories: matchingCategories
-                )
+                categoryAISelector.prewarm(categories: matchingCategories)
             }
-            if quickAmountEntry {
-                await Task.yield()
-                focusedField = .amount
+
+            if autoSelectSubcategoryWithAI {
+                prewarmSubcategoryAI()
             }
+
+            await Task.yield()
+            focusedField = .amount
         }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 if focusedField == .amount {
                     Spacer()
 
-                    Button("Next") {
-                        focusedField = .description
-                    }
+                    Button("Next") { focusedField = .description }
+                        .buttonStyle(.glass)
+                        .controlSize(.large)
+                        .padding(.bottom, 20)
                 }
             }
+            .sharedBackgroundVisibility(.hidden)
         }
-        .onDisappear {
-            cancelAISelection()
+        .sheet(item: $editingCategory, onDismiss: {
+            if draft.categoryId != nil, selectedCategory?.type != draft.type {
+                setCategory(nil, origin: .none)
+            }
+        }) { category in EditCategoryView(category: category) }
+        .onChange(of: selectedSubcategory?.id) { previousID, currentID in
+            if let subcategoryId = draft.subcategoryId, previousID == subcategoryId, currentID == nil {
+                setSubcategory(nil, origin: .none)
+            }
+        }
+        .onDisappear { cancelAllAISelection() }
+    }
+
+    // MARK: - Category Picker
+
+    private var categoryPicker: some View {
+        categoryMenu("Category", selectedName: selectedCategory?.name, isSelecting: isSelectingCategoryWithAI) {
+            Picker("Category", selection: categorySelection) {
+                Text("Uncategorized")
+                    .tag(UUID?.none)
+
+                ForEach(matchingCategories) { category in
+                    HStack(spacing: 5) {
+                        Text(category.name)
+
+                        if categorySelectionOrigin == .ai, draft.categoryId == category.id {
+                            Image(systemName: "sparkles")
+                        }
+                    }
+                    .tag(Optional(category.id))
+                }
+            }
+            .pickerStyle(.inline)
         }
     }
 
-    // MARK: - Input changes
+    // MARK: - Subcategory Picker
+
+    private var subcategoryPicker: some View {
+        categoryMenu("Subcategory",
+                     selectedName: selectedSubcategory?.name,
+                     isSelecting: isSelectingSubcategoryWithAI) {
+            Picker("Subcategory", selection: subcategorySelection) {
+                Text("None")
+                    .tag(UUID?.none)
+
+                ForEach(matchingSubcategories) { subcategory in
+                    HStack(spacing: 5) {
+                        Text(subcategory.name)
+
+                        if subcategorySelectionOrigin == .ai, draft.subcategoryId == subcategory.id {
+                            Image(systemName: "sparkles")
+                        }
+                    }
+                    .tag(Optional(subcategory.id))
+                }
+            }
+            .pickerStyle(.inline)
+
+            Divider()
+
+            Button("New subcategory", systemImage: "plus") {
+                cancelAllAISelection()
+                focusedField = nil
+                editingCategory = selectedCategory
+            }
+        }
+        .disabled(selectedCategory == nil)
+    }
+
+    private func categoryMenu<Content: View>(_ placeholder: LocalizedStringKey,
+                                             selectedName: String?,
+                                             isSelecting: Bool,
+                                             @ViewBuilder content: () -> Content) -> some View {
+        let title = selectedName.map { Text(verbatim: $0) } ?? Text(placeholder)
+
+        return Menu(content: content) {
+            HStack(spacing: 6) {
+                title.foregroundStyle(selectedName == nil ? .secondary : .primary)
+                    .lineLimit(1)
+
+                Spacer(minLength: 0)
+
+                if isSelecting {
+                    Image(systemName: "apple.intelligence")
+                        .foregroundStyle(LinearGradient(colors: [.pink, .purple, .blue, .cyan],
+                                                        startPoint: .topLeading,
+                                                        endPoint: .bottomTrailing))
+                        .symbolEffect(.breathe, options: .repeat(.continuous))
+                } else {
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(.quaternary, in: .rect(cornerRadius: 10))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(placeholder)
+        .accessibilityValue(isSelecting ? Text("Selecting...") : title, isEnabled: isSelecting || selectedName != nil)
+    }
+
+    // MARK: - Input Changes
 
     private func descriptionDidChange() {
-        guard autoSelectCategoryWithAI else {
+        /*
+         * If AFM still owns Category, it must
+         * resolve Category first.
+         *
+         * Subcategory selection will be started
+         * as soon as Category finishes.
+         */
+        if autoSelectCategoryWithAI, categorySelectionOrigin != .human {
+            cancelCategoryAISelection()
+            cancelSubcategoryAISelection()
+
+            /*
+             * Existing AFM values become stale
+             * immediately when the description
+             * changes.
+             */
+            if categorySelectionOrigin == .ai {
+                setCategory(nil, origin: .none)
+            }
+
+            scheduleCategoryAISelection()
+
             return
         }
 
-        // A human-selected category owns the field.
-        // Description changes must not touch it.
-        guard categorySelectionOrigin != .human else {
+        /*
+         * Category is human-owned or its AI
+         * autocomplete is disabled.
+         *
+         * Subcategory can therefore be inferred
+         * independently.
+         */
+        guard autoSelectSubcategoryWithAI else {
             return
         }
 
-        cancelAISelection()
-
-        // An AI suggestion is now stale as soon as the
-        // description changes.
-        if categorySelectionOrigin == .ai {
-            draft.categoryId = nil
-            categorySelectionOrigin = .none
+        guard subcategorySelectionOrigin != .human else {
+            return
         }
 
-        scheduleAISelection()
+        cancelSubcategoryAISelection()
+
+        if subcategorySelectionOrigin == .ai {
+            setSubcategory(nil, origin: .none)
+        }
+
+        prewarmSubcategoryAI()
+        scheduleSubcategoryAISelection()
     }
 
     private func transactionTypeDidChange() {
-        cancelAISelection()
-        
-        draft.categoryId = nil
-        categorySelectionOrigin = .none
-        
+        cancelAllAISelection()
+
+        /*
+         * Type invalidates Category.
+         * Category invalidates Subcategory.
+         */
+        setCategory(nil, origin: .none)
+
         guard autoSelectCategoryWithAI else {
             return
         }
-        
-        categoryAISelector.prewarm(
-            categories: matchingCategories
-        )
-        
-        scheduleAISelection()
+
+        categoryAISelector.prewarm(categories: matchingCategories)
+
+        scheduleCategoryAISelection()
     }
 
-    // MARK: - AI selection
+    // MARK: - Value Setters
 
-    private func scheduleAISelection() {
-        let description = draft.note
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+    private func setCategory(_ categoryId: UUID?, origin: AISelectionOrigin) {
+        if draft.categoryId != categoryId {
+            draft.categoryId = categoryId
+
+            /*
+             * Hard form invariant:
+             * any Category change invalidates
+             * the selected Subcategory.
+             */
+            draft.subcategoryId = nil
+
+            subcategorySelectionOrigin = .none
+        } else {
+            draft.categoryId = categoryId
+        }
+
+        categorySelectionOrigin = origin
+    }
+
+    private func setSubcategory(_ subcategoryId: UUID?, origin: AISelectionOrigin) {
+        draft.subcategoryId = subcategoryId
+
+        subcategorySelectionOrigin = origin
+    }
+
+    // MARK: - Category AI
+
+    private func scheduleCategoryAISelection() {
+        let description = draft.note.trimmingCharacters(in: .whitespacesAndNewlines)
 
         guard !description.isEmpty else {
             isSelectingCategoryWithAI = false
+
             return
         }
 
         guard !matchingCategories.isEmpty else {
             isSelectingCategoryWithAI = false
+
             return
         }
 
         guard CategoryAISelector.isAvailable else {
             isSelectingCategoryWithAI = false
+
+            return
+        }
+
+        guard categorySelectionOrigin != .human else {
+            isSelectingCategoryWithAI = false
+
             return
         }
 
         let requestId = UUID()
 
         let requestedDescription = description
+
         let requestedCategories = matchingCategories
 
-        activeAIRequestId = requestId
+        activeCategoryAIRequestId = requestId
+
         isSelectingCategoryWithAI = true
 
-        aiSelectionTask = Task {
+        categoryAISelectionTask = Task {
             do {
-                try await Task.sleep(
-                    for: .milliseconds(200)
+                try await Task.sleep(for: .milliseconds(200))
+
+                try Task.checkCancellation()
+
+                let categoryId = try await categoryAISelector.selectCategoryId(
+                    description: requestedDescription, categories: requestedCategories
                 )
 
                 try Task.checkCancellation()
 
-                let categoryId =
-                    try await categoryAISelector.selectCategoryId(
-                        description: requestedDescription,
-                        categories: requestedCategories
-                    )
-
-                try Task.checkCancellation()
-
-                guard activeAIRequestId == requestId else {
+                guard activeCategoryAIRequestId == requestId else {
                     return
                 }
 
@@ -294,35 +483,187 @@ struct TransactionForm: View {
                     return
                 }
 
-                draft.categoryId = categoryId
-                categorySelectionOrigin = .ai
+                setCategory(categoryId, origin: .ai)
+
+                /*
+                 * Category is now known.
+                 * Subcategory inference can
+                 * immediately follow it.
+                 */
+                if autoSelectSubcategoryWithAI {
+                    prewarmSubcategoryAI()
+                    scheduleSubcategoryAISelection()
+                }
 
             } catch is CancellationError {
-                // Normal while typing / manually selecting.
+                /*
+                 * Expected while typing or
+                 * manually selecting.
+                 */
             } catch {
-                guard activeAIRequestId == requestId else {
+                guard activeCategoryAIRequestId == requestId else {
                     return
                 }
 
-                print(
-                    "FAILED TO AUTO-SELECT CATEGORY:",
-                    error
-                )
+                print("FAILED TO AUTO-SELECT CATEGORY:", error)
             }
 
-            if activeAIRequestId == requestId {
-                activeAIRequestId = nil
-                aiSelectionTask = nil
+            if activeCategoryAIRequestId == requestId {
+                activeCategoryAIRequestId = nil
+
+                categoryAISelectionTask = nil
+
                 isSelectingCategoryWithAI = false
             }
         }
     }
 
-    private func cancelAISelection() {
-        aiSelectionTask?.cancel()
-        aiSelectionTask = nil
+    private func cancelCategoryAISelection() {
+        categoryAISelectionTask?.cancel()
 
-        activeAIRequestId = nil
+        categoryAISelectionTask = nil
+
+        activeCategoryAIRequestId = nil
+
         isSelectingCategoryWithAI = false
+    }
+
+    // MARK: - Subcategory AI
+
+    private func prewarmSubcategoryAI() {
+        guard autoSelectSubcategoryWithAI else {
+            return
+        }
+
+        guard let category = selectedCategory else {
+            return
+        }
+
+        guard !matchingSubcategories.isEmpty else {
+            return
+        }
+
+        subcategoryAISelector.prewarm(category: category, subcategories: matchingSubcategories)
+    }
+
+    private func scheduleSubcategoryAISelection() {
+        guard autoSelectSubcategoryWithAI else {
+            return
+        }
+
+        guard subcategorySelectionOrigin != .human else {
+            isSelectingSubcategoryWithAI = false
+
+            return
+        }
+
+        let description = draft.note.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard !description.isEmpty else {
+            isSelectingSubcategoryWithAI = false
+
+            return
+        }
+
+        guard let categoryId = draft.categoryId, let category = selectedCategory else {
+            isSelectingSubcategoryWithAI = false
+
+            return
+        }
+
+        guard !matchingSubcategories.isEmpty else {
+            isSelectingSubcategoryWithAI = false
+
+            return
+        }
+
+        guard SubcategoryAISelector.isAvailable else {
+            isSelectingSubcategoryWithAI = false
+
+            return
+        }
+
+        let requestId = UUID()
+
+        let requestedDescription = description
+
+        let requestedCategoryId = categoryId
+
+        let requestedCategory = category
+
+        let requestedSubcategories = matchingSubcategories
+
+        activeSubcategoryAIRequestId = requestId
+
+        isSelectingSubcategoryWithAI = true
+
+        subcategoryAISelectionTask = Task {
+            do {
+                try await Task.sleep(for: .milliseconds(200))
+
+                try Task.checkCancellation()
+
+                let subcategoryId = try await subcategoryAISelector.selectSubcategoryId(
+                    description: requestedDescription, category: requestedCategory, subcategories: requestedSubcategories
+                )
+
+                try Task.checkCancellation()
+
+                guard activeSubcategoryAIRequestId == requestId else {
+                    return
+                }
+
+                /*
+                 * Never apply a stale result
+                 * generated for a previous
+                 * Category.
+                 */
+                guard draft.categoryId == requestedCategoryId else {
+                    return
+                }
+
+                guard subcategorySelectionOrigin != .human else {
+                    return
+                }
+
+                setSubcategory(subcategoryId, origin: .ai)
+
+            } catch is CancellationError {
+                /*
+                 * Expected while typing,
+                 * changing Category, or manually
+                 * selecting a Subcategory.
+                 */
+            } catch {
+                guard activeSubcategoryAIRequestId == requestId else {
+                    return
+                }
+
+                print("FAILED TO AUTO-SELECT SUBCATEGORY:", error)
+            }
+
+            if activeSubcategoryAIRequestId == requestId {
+                activeSubcategoryAIRequestId = nil
+
+                subcategoryAISelectionTask = nil
+
+                isSelectingSubcategoryWithAI = false
+            }
+        }
+    }
+
+    private func cancelSubcategoryAISelection() {
+        subcategoryAISelectionTask?.cancel()
+
+        subcategoryAISelectionTask = nil
+
+        activeSubcategoryAIRequestId = nil
+
+        isSelectingSubcategoryWithAI = false
+    }
+
+    private func cancelAllAISelection() {
+        cancelCategoryAISelection()
+        cancelSubcategoryAISelection()
     }
 }

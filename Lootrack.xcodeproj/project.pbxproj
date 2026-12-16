@@ -7,15 +7,29 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		312FE036303712C800B6007D /* .swiftformat in Resources */ = {isa = PBXBuildFile; fileRef = 312FE035303712BD00B6007D /* .swiftformat */; };
+		312FE03A303713D800B6007D /* setup-dev-tools.sh in Resources */ = {isa = PBXBuildFile; fileRef = 312FE038303713D800B6007D /* setup-dev-tools.sh */; };
+		312FE03B303713D800B6007D /* Brewfile in Resources */ = {isa = PBXBuildFile; fileRef = 312FE037303713D800B6007D /* Brewfile */; };
 		31F567183033776D00E07656 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = 31F567173033776D00E07656 /* GoogleSignIn */; };
 		31F5671A3033776D00E07656 /* GoogleSignInSwift in Frameworks */ = {isa = PBXBuildFile; productRef = 31F567193033776D00E07656 /* GoogleSignInSwift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		312FDFBA30358F1300B6007D /* .gitignore */ = {isa = PBXFileReference; lastKnownFileType = text; path = .gitignore; sourceTree = "<group>"; };
+		312FE035303712BD00B6007D /* .swiftformat */ = {isa = PBXFileReference; lastKnownFileType = text; path = .swiftformat; sourceTree = "<group>"; };
+		312FE037303713D800B6007D /* Brewfile */ = {isa = PBXFileReference; lastKnownFileType = text; path = Brewfile; sourceTree = "<group>"; };
+		312FE038303713D800B6007D /* setup-dev-tools.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "setup-dev-tools.sh"; sourceTree = "<group>"; };
 		31626FB6302E146800F885C8 /* Lootrack.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Lootrack.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		312FDFBE3035919200B6007D /* Exceptions for "Versioning" folder in "Lootrack" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				"generate-build-info.sh",
+			);
+			target = 31626FB5302E146800F885C8 /* Lootrack */;
+		};
 		31F567223033813A00E07656 /* Exceptions for "Lootrack" folder in "Lootrack" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -25,7 +39,26 @@
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
+/* Begin PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
+		312FDFBF3035919200B6007D /* Exceptions for "Versioning" folder in "Compile Sources" phase from "Lootrack" target */ = {
+			isa = PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet;
+			buildPhase = 31626FB2302E146800F885C8 /* Sources */;
+			membershipExceptions = (
+				"generate-build-info.sh",
+			);
+		};
+/* End PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		312FDFB530358ED800B6007D /* Versioning */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				312FDFBE3035919200B6007D /* Exceptions for "Versioning" folder in "Lootrack" target */,
+				312FDFBF3035919200B6007D /* Exceptions for "Versioning" folder in "Compile Sources" phase from "Lootrack" target */,
+			);
+			path = Versioning;
+			sourceTree = "<group>";
+		};
 		31626FB8302E146800F885C8 /* Lootrack */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
@@ -47,9 +80,22 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		312FE039303713D800B6007D /* Scripts */ = {
+			isa = PBXGroup;
+			children = (
+				312FE038303713D800B6007D /* setup-dev-tools.sh */,
+			);
+			path = Scripts;
+			sourceTree = "<group>";
+		};
 		31626FAD302E146800F885C8 = {
 			isa = PBXGroup;
 			children = (
+				312FE035303712BD00B6007D /* .swiftformat */,
+				312FDFBA30358F1300B6007D /* .gitignore */,
+				312FE037303713D800B6007D /* Brewfile */,
+				312FE039303713D800B6007D /* Scripts */,
+				312FDFB530358ED800B6007D /* Versioning */,
 				31626FB8302E146800F885C8 /* Lootrack */,
 				31626FB7302E146800F885C8 /* Products */,
 			);
@@ -70,13 +116,16 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 31626FC1302E146900F885C8 /* Build configuration list for PBXNativeTarget "Lootrack" */;
 			buildPhases = (
+				312FDFC2303596F300B6007D /* Generate Build Info */,
 				31626FB2302E146800F885C8 /* Sources */,
 				31626FB3302E146800F885C8 /* Frameworks */,
 				31626FB4302E146800F885C8 /* Resources */,
+				312FDFC630359BF500B6007D /* Stamp Bundle Version */,
 			);
 			buildRules = (
 			);
 			fileSystemSynchronizedGroups = (
+				312FDFB530358ED800B6007D /* Versioning */,
 				31626FB8302E146800F885C8 /* Lootrack */,
 			);
 			name = Lootrack;
@@ -130,9 +179,40 @@
 		31626FB4302E146800F885C8 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
+				312FE03A303713D800B6007D /* setup-dev-tools.sh in Resources */,
+				312FE03B303713D800B6007D /* Brewfile in Resources */,
+				312FE036303712C800B6007D /* .swiftformat in Resources */,
 			);
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		312FDFC2303596F300B6007D /* Generate Build Info */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			name = "Generate Build Info";
+			shellPath = /bin/sh;
+			shellScript = (
+				"# Type a script or drag a script file from your workspace to insert its path.",
+				"/bin/sh \"${SRCROOT}/Versioning/generate-build-info.sh\"",
+				"",
+			);
+		};
+		312FDFC630359BF500B6007D /* Stamp Bundle Version */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			inputPaths = (
+				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
+			);
+			name = "Stamp Bundle Version";
+			shellPath = /bin/sh;
+			shellScript = (
+				"# Type a script or drag a script file from your workspace to insert its path.",
+				"/bin/sh \"${SRCROOT}/Versioning/stamp-bundle-version.sh\"",
+				"",
+			);
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		31626FB2302E146800F885C8 /* Sources */ = {
@@ -273,18 +353,21 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = S949Q98CLJ;
 				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Lootrack/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Lootrack v1.0-beta";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.finance";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = "1.0.0-beta";
 				PRODUCT_BUNDLE_IDENTIFIER = com.alessandroesposito.Lootrack;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -306,18 +389,21 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = S949Q98CLJ;
 				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Lootrack/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Lootrack v1.0-beta";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.finance";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = "1.0.0-beta";
 				PRODUCT_BUNDLE_IDENTIFIER = com.alessandroesposito.Lootrack;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;

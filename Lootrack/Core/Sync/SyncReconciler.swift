@@ -13,39 +13,34 @@ nonisolated struct SyncPushResult: Codable, Equatable {
 }
 
 nonisolated struct SyncReconciler {
-    func reconcile(
-        local: LocalSyncSnapshot,
-        remote: RemoteSyncSnapshot
-    ) -> SyncReconciliationPlan {
+    func reconcile(local: LocalSyncSnapshot, remote: RemoteSyncSnapshot) -> SyncReconciliationPlan {
         var localEntities: [SyncEntityKey: EntitySnapshot] = [:]
 
         for transaction in local.transactions {
             let snapshot = EntitySnapshot.transaction(transaction)
+
             localEntities[snapshot.key] = snapshot
         }
 
         for category in local.categories {
             let snapshot = EntitySnapshot.category(category)
+
             localEntities[snapshot.key] = snapshot
         }
 
-        let remoteRecords = Dictionary(
-            uniqueKeysWithValues: remote.records.map { record in
-                (record.id, record)
-            }
-        )
+        for subcategory in local.subcategories {
+            let snapshot = EntitySnapshot.subcategory(subcategory)
 
-        let pendingByEntity = Dictionary(
-            grouping: local.mutations,
-            by: { mutation in
-                mutation.payload.key
-            }
-        )
-        .mapValues { mutations in
-            mutations.sorted {
-                $0.createdAt < $1.createdAt
-            }
+            localEntities[snapshot.key] = snapshot
         }
+
+        let remoteRecords = Dictionary(uniqueKeysWithValues: remote.records.map { record in (record.id, record) })
+
+        let pendingByEntity = Dictionary(grouping: local.mutations, by: { mutation in mutation.payload.key })
+            .mapValues { mutations in
+                // Revisions track the causal order even if the device clock changes.
+                mutations.sorted { ($0.expectedRevision ?? 0) < ($1.expectedRevision ?? 0) }
+            }
 
         var keys = Set(localEntities.keys)
         keys.formUnion(remoteRecords.keys)
@@ -68,63 +63,38 @@ nonisolated struct SyncReconciler {
             if pending.isEmpty {
                 guard let remoteRecord else {
                     if let localEntity {
-                        conflicts.append(
-                            SyncConflictCandidate(
-                                key: key,
-                                reason: .remoteMissing,
-                                base: localEntity,
-                                local: localEntity,
-                                remote: nil,
-                                pendingMutations: []
-                            )
-                        )
+                        conflicts.append(SyncConflictCandidate(key: key,
+                                                               reason: .remoteMissing,
+                                                               base: localEntity,
+                                                               local: localEntity,
+                                                               remote: nil,
+                                                               pendingMutations: []))
                     }
 
                     continue
                 }
 
-                if localEntity == nil
-                    || !sameRemoteVersion(
-                        metadata: local.metadata[key],
-                        remote: remoteRecord
-                    )
-                {
+                if localEntity == nil || !sameRemoteVersion(metadata: local.metadata[key], remote: remoteRecord) {
                     remoteRecordsToApply.append(remoteRecord)
                 }
-
                 continue
             }
 
-            guard
-                let firstPending = pending.first,
-                let lastPending = pending.last
-            else {
+            guard let firstPending = pending.first, let lastPending = pending.last else {
                 continue
             }
 
             /*
-             * Recovery from an uncertain previous push.
-             *
-             * If the remote mutation ID is one of our pending
-             * mutations, that mutation and everything before it
-             * already reached the remote provider.
+             * Recovery from an uncertain
+             * previous push.
              */
             if let remoteRecord,
-                let remotelyAppliedIndex = pending.firstIndex(
-                    where: { mutation in
-                        mutation.id == remoteRecord.mutationId
-                    }
-                )
-            {
-                let acknowledged =
-                    pending[...remotelyAppliedIndex]
+               let remotelyAppliedIndex = pending.firstIndex(where: { mutation in mutation.id == remoteRecord.mutationId
+               }) {
+                let acknowledged = pending[...remotelyAppliedIndex]
+                let remaining = pending.dropFirst(remotelyAppliedIndex + 1)
 
-                let remaining =
-                    pending.dropFirst(remotelyAppliedIndex + 1)
-
-                mutationIdsToAcknowledge.append(
-                    contentsOf: acknowledged.map(\.id)
-                )
+                mutationIdsToAcknowledge.append(contentsOf: acknowledged.map(\.id))
 
                 if remaining.isEmpty {
                     continue
@@ -134,100 +104,63 @@ nonisolated struct SyncReconciler {
                     continue
                 }
 
-                if !remoteMatchesExpectedBase(
-                    remote: remoteRecord,
-                    mutation: firstRemaining
-                ) {
-                    conflicts.append(
-                        SyncConflictCandidate(
-                            key: key,
-                            reason: .invalidLocalChain,
-                            base: firstRemaining.base,
-                            local: lastPending.payload,
-                            remote: remoteRecord,
-                            /*
-                             * The whole sync run will eventually
-                             * be cancelled if conflicts exist.
-                             *
-                             * Therefore the acknowledged prefix
-                             * has not actually been removed yet.
-                             */
-                            pendingMutations: pending
-                        )
-                    )
+                if !remoteMatchesExpectedBase(remote: remoteRecord, mutation: firstRemaining) {
+                    conflicts.append(SyncConflictCandidate(key: key,
+                                                           reason: .invalidLocalChain,
+                                                           base: firstRemaining.base,
+                                                           local: lastPending.payload,
+                                                           remote: remoteRecord,
+                                                           pendingMutations: pending))
 
                     continue
                 }
 
-                mutationsToPush.append(
-                    contentsOf: remaining
-                )
+                mutationsToPush.append(contentsOf: remaining)
 
                 continue
             }
 
             /*
-             * Ordinary non-conflicting pending chain.
+             * Ordinary non-conflicting
+             * pending chain.
              */
-            if remoteMatchesExpectedBase(
-                remote: remoteRecord,
-                mutation: firstPending
-            ) {
-                mutationsToPush.append(
-                    contentsOf: pending
-                )
+            if remoteMatchesExpectedBase(remote: remoteRecord, mutation: firstPending) {
+                mutationsToPush.append(contentsOf: pending)
 
                 continue
             }
 
             /*
-             * Remote changed since the first local mutation
-             * was based on it.
+             * Remote changed since the first
+             * local mutation was based on it.
              */
-            conflicts.append(
-                SyncConflictCandidate(
-                    key: key,
-                    reason: remoteRecord == nil
-                        ? .remoteMissing
-                        : .diverged,
-                    base: firstPending.base,
-                    local: lastPending.payload,
-                    remote: remoteRecord,
-                    pendingMutations: pending
-                )
-            )
+            conflicts.append(SyncConflictCandidate(key: key,
+                                                   reason: remoteRecord == nil ? .remoteMissing : .diverged,
+                                                   base: firstPending.base,
+                                                   local: lastPending.payload,
+                                                   remote: remoteRecord,
+                                                   pendingMutations: pending))
         }
 
-        return SyncReconciliationPlan(
-            remoteRecordsToApply: remoteRecordsToApply,
-            mutationsToPush: mutationsToPush,
-            mutationIdsToAcknowledge: mutationIdsToAcknowledge,
-            conflicts: conflicts
-        )
+        return SyncReconciliationPlan(remoteRecordsToApply: remoteRecordsToApply,
+                                      mutationsToPush: mutationsToPush,
+                                      mutationIdsToAcknowledge: mutationIdsToAcknowledge,
+                                      conflicts: conflicts)
     }
 
-    private func remoteMatchesExpectedBase(
-        remote: RemoteSyncRecord?,
-        mutation: MutationDTO
-    ) -> Bool {
+    private func remoteMatchesExpectedBase(remote: RemoteSyncRecord?, mutation: MutationDTO) -> Bool {
         guard let remote else {
-            return mutation.expectedRevision == nil
-                && mutation.expectedMutationId == nil
+            return mutation.expectedRevision == nil && mutation.expectedMutationId == nil
         }
 
-        return mutation.expectedRevision == remote.revision
-            && mutation.expectedMutationId == remote.mutationId
+        return mutation.expectedRevision == remote.revision && mutation.expectedMutationId == remote.mutationId
     }
 
-    private func sameRemoteVersion(
-        metadata: SyncMetadata?,
-        remote: RemoteSyncRecord
-    ) -> Bool {
+    private func sameRemoteVersion(metadata: SyncMetadata?, remote: RemoteSyncRecord) -> Bool {
         guard let metadata else {
             return false
         }
 
-        return metadata.revision == remote.revision
-            && metadata.lastMutationId == remote.mutationId
+        return metadata.revision == remote.revision && metadata.lastMutationId == remote.mutationId
     }
 }
