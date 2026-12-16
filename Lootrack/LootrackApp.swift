@@ -18,6 +18,14 @@ struct LootrackApp: App {
     private let googleAuthorizationService: GoogleAuthorizationService
     private let networkMonitor: NetworkMonitor
 
+    #if DEBUG && os(iOS) && !targetEnvironment(macCatalyst)
+        @Environment(\.scenePhase)
+        private var scenePhase
+
+        private let provisioningService = ProvisioningService()
+        private let provisioningNotificationService = ProvisioningNotificationService()
+    #endif
+
     init() {
         appSettings = AppSettings()
 
@@ -126,6 +134,16 @@ struct LootrackApp: App {
                 .environment(syncCoordinator)
                 .environment(networkMonitor)
                 .onOpenURL { url in GIDSignIn.sharedInstance.handle(url) }
+            #if DEBUG && os(iOS) && !targetEnvironment(macCatalyst)
+                .environment(provisioningService)
+                .onChange(of: scenePhase, initial: true) { _, phase in
+                    guard phase == .active else { return }
+
+                    provisioningService.refresh()
+                    let expirationDate = provisioningService.expirationDate
+                    Task { await provisioningNotificationService.refresh(expirationDate: expirationDate) }
+                }
+            #endif
         }
         .modelContainer(modelContainer)
         .environment(transactionService)
