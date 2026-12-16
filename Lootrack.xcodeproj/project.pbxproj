@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		312FDFC730359BF500B6007D /* BuildInfo.generated.swift in Sources */ = {isa = PBXBuildFile; fileRef = 312FDFC830359BF500B6007D /* BuildInfo.generated.swift */; };
 		312FE036303712C800B6007D /* .swiftformat in Resources */ = {isa = PBXBuildFile; fileRef = 312FE035303712BD00B6007D /* .swiftformat */; };
 		312FE03A303713D800B6007D /* setup-dev-tools.sh in Resources */ = {isa = PBXBuildFile; fileRef = 312FE038303713D800B6007D /* setup-dev-tools.sh */; };
 		312FE03B303713D800B6007D /* Brewfile in Resources */ = {isa = PBXBuildFile; fileRef = 312FE037303713D800B6007D /* Brewfile */; };
@@ -16,6 +17,9 @@
 
 /* Begin PBXFileReference section */
 		312FDFBA30358F1300B6007D /* .gitignore */ = {isa = PBXFileReference; lastKnownFileType = text; path = .gitignore; sourceTree = "<group>"; };
+		312FDFC830359BF500B6007D /* BuildInfo.generated.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildInfo.generated.swift; sourceTree = "<group>"; };
+		312FDFC930359BF500B6007D /* generate-build-info.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "generate-build-info.sh"; sourceTree = "<group>"; };
+		312FDFCA30359BF500B6007D /* stamp-bundle-version.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "stamp-bundle-version.sh"; sourceTree = "<group>"; };
 		312FE035303712BD00B6007D /* .swiftformat */ = {isa = PBXFileReference; lastKnownFileType = text; path = .swiftformat; sourceTree = "<group>"; };
 		312FE037303713D800B6007D /* Brewfile */ = {isa = PBXFileReference; lastKnownFileType = text; path = Brewfile; sourceTree = "<group>"; };
 		312FE038303713D800B6007D /* setup-dev-tools.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "setup-dev-tools.sh"; sourceTree = "<group>"; };
@@ -23,13 +27,6 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		312FDFBE3035919200B6007D /* Exceptions for "Versioning" folder in "Lootrack" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				"generate-build-info.sh",
-			);
-			target = 31626FB5302E146800F885C8 /* Lootrack */;
-		};
 		31F567223033813A00E07656 /* Exceptions for "Lootrack" folder in "Lootrack" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -39,26 +36,7 @@
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
-/* Begin PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
-		312FDFBF3035919200B6007D /* Exceptions for "Versioning" folder in "Compile Sources" phase from "Lootrack" target */ = {
-			isa = PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet;
-			buildPhase = 31626FB2302E146800F885C8 /* Sources */;
-			membershipExceptions = (
-				"generate-build-info.sh",
-			);
-		};
-/* End PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
-
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		312FDFB530358ED800B6007D /* Versioning */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				312FDFBE3035919200B6007D /* Exceptions for "Versioning" folder in "Lootrack" target */,
-				312FDFBF3035919200B6007D /* Exceptions for "Versioning" folder in "Compile Sources" phase from "Lootrack" target */,
-			);
-			path = Versioning;
-			sourceTree = "<group>";
-		};
 		31626FB8302E146800F885C8 /* Lootrack */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
@@ -80,6 +58,16 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		312FDFB530358ED800B6007D /* Versioning */ = {
+			isa = PBXGroup;
+			children = (
+				312FDFC930359BF500B6007D /* generate-build-info.sh */,
+				312FDFCA30359BF500B6007D /* stamp-bundle-version.sh */,
+				312FDFC830359BF500B6007D /* BuildInfo.generated.swift */,
+			);
+			path = Versioning;
+			sourceTree = "<group>";
+		};
 		312FE039303713D800B6007D /* Scripts */ = {
 			isa = PBXGroup;
 			children = (
@@ -125,7 +113,6 @@
 			buildRules = (
 			);
 			fileSystemSynchronizedGroups = (
-				312FDFB530358ED800B6007D /* Versioning */,
 				31626FB8302E146800F885C8 /* Lootrack */,
 			);
 			name = Lootrack;
@@ -191,6 +178,10 @@
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
 			name = "Generate Build Info";
+			outputPaths = (
+				"$(SRCROOT)/Versioning/BuildInfo.generated.swift",
+				"$(SRCROOT)/Versioning/Version.generated.env",
+			);
 			shellPath = /bin/sh;
 			shellScript = (
 				"# Type a script or drag a script file from your workspace to insert its path.",
@@ -202,6 +193,7 @@
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
 			inputPaths = (
+				"$(SRCROOT)/Versioning/Version.generated.env",
 				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
 			);
 			name = "Stamp Bundle Version";
@@ -218,6 +210,7 @@
 		31626FB2302E146800F885C8 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			files = (
+				312FDFC730359BF500B6007D /* BuildInfo.generated.swift in Sources */,
 			);
 		};
 /* End PBXSourcesBuildPhase section */
