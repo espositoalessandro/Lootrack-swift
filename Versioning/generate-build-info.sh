@@ -16,38 +16,38 @@ CURRENT_BRANCH="$(git symbolic-ref --short -q HEAD || true)"
 # the feature branch is actually based on.
 if [ "$CURRENT_BRANCH" != "develop" ] &&
     [ "$CURRENT_BRANCH" != "main" ] &&
-    git show-ref --verify --quiet refs/heads/develop
-    then
+    git show-ref --verify --quiet refs/heads/develop; then
     VERSION_REF="$(git merge-base HEAD develop)"
-    else
+else
     VERSION_REF="HEAD"
-    fi
-    
-    BASE_TAG="$(
-    git describe \
-    --tags \
-    --abbrev=0 \
-    --match 'v[0-9]*.[0-9]*.0' \
-    "$VERSION_REF" 2>/dev/null || true
-)"
-
-if [ -z "$BASE_TAG" ]; then
-echo "error: No version tag matching vX.Y.0 was found."
-exit 1
 fi
 
-BASE_VERSION="${BASE_TAG#v}"
-MAJOR_MINOR="${BASE_VERSION%.*}"
+VERSION="${MARKETING_VERSION:-}"
+if [ -z "$VERSION" ]; then
+    BASE_TAG="$(
+        git describe \
+            --tags \
+            --abbrev=0 \
+            --match 'v[0-9]*.[0-9]*.0' \
+            "$VERSION_REF" 2>/dev/null || true
+    )"
 
-PATCH="$(
-git rev-list \
---first-parent \
---merges \
---count \
-"$BASE_TAG..$VERSION_REF"
-)"
+    if [ -z "$BASE_TAG" ]; then
+        echo "error: No version tag matching vX.Y.0 was found."
+        exit 1
+    fi
 
-VERSION="$MAJOR_MINOR.$PATCH"
+    BASE_VERSION="${BASE_TAG#v}"
+    MAJOR_MINOR="${BASE_VERSION%.*}"
+    PATCH="$(
+        git rev-list \
+            --first-parent \
+            --merges \
+            --count \
+            "$BASE_TAG..$VERSION_REF"
+    )"
+    VERSION="$MAJOR_MINOR.$PATCH"
+fi
 
 # Monotonically increases with develop's first-parent history.
 BUILD_NUMBER="$(
