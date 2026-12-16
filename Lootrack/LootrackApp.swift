@@ -4,9 +4,71 @@ import SwiftUI
 
 @main
 struct LootrackApp: App {
+    @State private var services: AppServices?
+    @State private var isStarting = false
+
+    #if DEBUG && os(iOS) && !targetEnvironment(macCatalyst)
+        @Environment(\.scenePhase)
+        private var scenePhase
+
+        private let provisioningService = ProvisioningService()
+        private let provisioningNotificationService = ProvisioningNotificationService()
+    #endif
+
+    var body: some Scene {
+        WindowGroup {
+            Group {
+                if let services {
+                    services.rootView
+                    #if DEBUG && os(iOS) && !targetEnvironment(macCatalyst)
+                        .environment(provisioningService)
+                        .onChange(of: scenePhase, initial: true) { _, phase in
+                            guard phase == .active else { return }
+
+                            provisioningService.refresh()
+                            let expirationDate = provisioningService.expirationDate
+                            Task { await provisioningNotificationService.refresh(expirationDate: expirationDate) }
+                        }
+                    #endif
+                } else {
+                    ProgressView()
+                }
+            }
+            .onOpenURL { url in GIDSignIn.sharedInstance.handle(url) }
+            .task { await startIfNeeded() }
+        }
+    }
+
+    private func startIfNeeded() async {
+        guard services == nil, !isStarting else { return }
+        isStarting = true
+        defer { isStarting = false }
+
+        do {
+            let modelContainer = try await Self.openStore()
+            services = try AppServices(modelContainer: modelContainer)
+        } catch {
+            fatalError("Failed to create SwiftData container: \(error)")
+        }
+    }
+
+    @concurrent
+    private static func openStore() async throws -> ModelContainer {
+        try ModelContainer(for: Transaction.self,
+                           Category.self,
+                           Subcategory.self,
+                           Tag.self,
+                           Mutation.self,
+                           EntitySyncState.self,
+                           DashboardWidgetRecord.self,
+                           DashboardWidgetPlacement.self)
+    }
+}
+
+@MainActor
+private struct AppServices {
     private let modelContainer: ModelContainer
 
-    private let mutationService: MutationService
     private let tagService: TagService
     private let transactionService: TransactionService
     private let categoryService: CategoryService
@@ -18,142 +80,78 @@ struct LootrackApp: App {
     private let googleAuthorizationService: GoogleAuthorizationService
     private let networkMonitor: NetworkMonitor
 
-    #if DEBUG && os(iOS) && !targetEnvironment(macCatalyst)
-        @Environment(\.scenePhase)
-        private var scenePhase
-
-        private let provisioningService = ProvisioningService()
-        private let provisioningNotificationService = ProvisioningNotificationService()
-    #endif
-
-    init() {
+    init(modelContainer: ModelContainer) throws {
+        self.modelContainer = modelContainer
         appSettings = AppSettings()
 
         let googleSheetSettings = GoogleSheetSettings()
         self.googleSheetSettings = googleSheetSettings
 
-        do {
-            let modelContainer = try ModelContainer(
-                for: Transaction.self,
-                                                    Category.self,
-                                                    Subcategory.self,
-                                                    Tag.self,
-                                                    Mutation.self,
-                                                    EntitySyncState.self,
-                                                    DashboardWidgetRecord.self,
-                    DashboardWidgetPlacement.self
-            )
+        let context = modelContainer.mainContext
+        try TransactionDateStorageMigration.runIfNeeded(in: context)
+        try DashboardWidgetRecord.installBuiltIns(in: context)
 
-            try TransactionDateStorageMigration.runIfNeeded(in: modelContainer.mainContext)
-            try DashboardWidgetRecord.installBuiltIns(in: modelContainer.mainContext)
+        #if DEBUG
+            SwiftDataDebugLogger.shared.install(context: context)
+        #endif
 
-            #if DEBUG
-                SwiftDataDebugLogger.shared.install(context: modelContainer.mainContext)
-            #endif
+        let mutationService = MutationService(modelContext: context)
+        let tagService = TagService(modelContext: context)
+        self.tagService = tagService
 
-            let mutationService = MutationService(modelContext: modelContainer.mainContext)
-            let tagService = TagService(modelContext: modelContainer.mainContext)
+        transactionService = TransactionService(modelContext: context,
+                                                mutationService: mutationService,
+                                                tagService: tagService)
+        let subcategoryService = SubcategoryService(modelContext: context, mutationService: mutationService)
+        self.subcategoryService = subcategoryService
+        categoryService = CategoryService(modelContext: context,
+                                          mutationService: mutationService,
+                                          subcategoryService: subcategoryService)
+        let conflictResolutionService = ConflictResolutionService(modelContext: context,
+                                                                  mutationService: mutationService,
+                                                                  tagService: tagService)
 
-            let transactionService = TransactionService(
-                modelContext: modelContainer.mainContext,
-                mutationService: mutationService,
-                tagService: tagService
-            )
-            let subcategoryService = SubcategoryService(
-                modelContext: modelContainer.mainContext,
-                mutationService: mutationService
-            )
-            let categoryService = CategoryService(
-                modelContext: modelContainer.mainContext,
-                mutationService: mutationService,
-                subcategoryService: subcategoryService
-            )
-            let conflictResolutionService = ConflictResolutionService(
-                modelContext: modelContainer.mainContext,
-                mutationService: mutationService,
-                tagService: tagService
-            )
+        let googleSheetsConfiguration = GoogleSheetsConfiguration.development
+        let googleSheetsClient = GoogleSheetsClient()
+        let googleAuthorizationService = GoogleAuthorizationService(configuration: googleSheetsConfiguration)
+        self.googleAuthorizationService = googleAuthorizationService
+        let googlePickerService = GooglePickerService(configuration: googleSheetsConfiguration)
 
-            self.modelContainer = modelContainer
-            self.mutationService = mutationService
-            self.tagService = tagService
-            self.transactionService = transactionService
-            self.categoryService = categoryService
-            self.subcategoryService = subcategoryService
+        googleSheetSelectionService = GoogleSheetSelectionService(settings: googleSheetSettings,
+                                                                  picker: googlePickerService,
+                                                                  authorization: googleAuthorizationService,
+                                                                  client: googleSheetsClient,
+                                                                  modelContext: context)
 
-            let googleSheetsConfiguration = GoogleSheetsConfiguration
-                .development
-            let googleSheetsClient = GoogleSheetsClient()
+        let googleSheetsProvider = GoogleSheetsProvider(settings: googleSheetSettings,
+                                                        authorization: googleAuthorizationService,
+                                                        client: googleSheetsClient)
+        let localSyncStore = LocalSyncStore(modelContext: context, tagService: tagService)
+        let syncEngine = SyncEngine(localStore: localSyncStore, provider: googleSheetsProvider)
 
-            let googleAuthorizationService = GoogleAuthorizationService(configuration: googleSheetsConfiguration)
-            self.googleAuthorizationService = googleAuthorizationService
+        let networkMonitor = NetworkMonitor()
+        self.networkMonitor = networkMonitor
+        syncCoordinator = SyncCoordinator(syncEngine: syncEngine,
+                                          conflictResolutionService: conflictResolutionService,
+                                          networkMonitor: networkMonitor)
 
-            let googlePickerService = GooglePickerService(configuration: googleSheetsConfiguration)
-
-            let googleSheetSelectionService = GoogleSheetSelectionService(
-                settings: googleSheetSettings,
-                picker: googlePickerService,
-                authorization: googleAuthorizationService,
-                client: googleSheetsClient,
-                modelContext: modelContainer.mainContext
-            )
-
-            self.googleSheetSelectionService = googleSheetSelectionService
-
-            let googleSheetsProvider = GoogleSheetsProvider(
-                settings: googleSheetSettings,
-                authorization: googleAuthorizationService,
-                client: googleSheetsClient
-            )
-            let localSyncStore = LocalSyncStore(modelContext: modelContainer.mainContext, tagService: tagService)
-
-            let syncEngine = SyncEngine(localStore: localSyncStore, provider: googleSheetsProvider)
-
-            let networkMonitor = NetworkMonitor()
-            self.networkMonitor = networkMonitor
-
-            syncCoordinator = SyncCoordinator(
-                syncEngine: syncEngine,
-                conflictResolutionService: conflictResolutionService,
-                networkMonitor: networkMonitor
-            )
-
-            /*
-             * The Tag table is a derived local cache.
-             * Rebuilding once at launch makes it self-healing.
-             */
-            tagService.rebuild()
-        } catch {
-            fatalError("Failed to create SwiftData container: \(error)")
-        }
+        // The Tag table is a derived local cache. Rebuild it once at launch.
+        tagService.rebuild()
     }
 
-    var body: some Scene {
-        WindowGroup {
-            SettingsAwareRootView()
-                .environment(syncCoordinator)
-                .environment(networkMonitor)
-                .onOpenURL { url in GIDSignIn.sharedInstance.handle(url) }
-            #if DEBUG && os(iOS) && !targetEnvironment(macCatalyst)
-                .environment(provisioningService)
-                .onChange(of: scenePhase, initial: true) { _, phase in
-                    guard phase == .active else { return }
-
-                    provisioningService.refresh()
-                    let expirationDate = provisioningService.expirationDate
-                    Task { await provisioningNotificationService.refresh(expirationDate: expirationDate) }
-                }
-            #endif
-        }
-        .modelContainer(modelContainer)
-        .environment(transactionService)
-        .environment(categoryService)
-        .environment(subcategoryService)
-        .environment(tagService)
-        .environment(appSettings)
-        .environment(googleSheetSettings)
-        .environment(googleSheetSelectionService)
-        .environment(googleAuthorizationService)
+    var rootView: some View {
+        SettingsAwareRootView()
+            .modelContainer(modelContainer)
+            .environment(transactionService)
+            .environment(categoryService)
+            .environment(subcategoryService)
+            .environment(tagService)
+            .environment(appSettings)
+            .environment(googleSheetSettings)
+            .environment(googleSheetSelectionService)
+            .environment(googleAuthorizationService)
+            .environment(syncCoordinator)
+            .environment(networkMonitor)
     }
 }
 
@@ -176,7 +174,6 @@ private struct SettingsAwareRootView: View {
             }
     }
 }
-
 
 private enum TransactionDateStorageMigration {
     private static let version = 1
