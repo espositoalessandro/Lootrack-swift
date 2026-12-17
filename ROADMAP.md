@@ -14,6 +14,12 @@
 
 - [ ] **Expose dashboard widgets on the iOS Home Screen.** Let users add any built-in or custom dashboard widget through WidgetKit and select the desired widget in the native configuration UI. Support numeric values, bar charts, and line charts with layouts appropriate to the widget size. Reuse calculated dashboard results through a shared App Group cache, refresh after local changes and synchronization, and handle deleted widgets and date-range changes. Verify App Group entitlements and extension signing with the free Personal Team on a physical device before implementation, and ensure automatic deployment renews both provisioning profiles as needed.
 
+- [ ] **Open Add Transaction directly via deep links.** Register a custom URL scheme and route `lootrack://transactions/add` to the existing Add Transaction sheet, both on cold launch and while the app is running. Reuse the same route for a dedicated quick-entry Home Screen widget. Keep routing extensible for future destinations.
+
+## v1.2 Shortcuts integration
+
+- [ ] **Expose Add Transaction as an App Shortcut.** Provide a native App Intent that opens the existing Add Transaction sheet, reusing the v1.1 routing infrastructure. Support quick access through Shortcuts and compatible system entry points such as Siri and the Action Button. Leave prefilled transaction parameters and AI-assisted entry for the later utilities release.
+
 ## v2.0 Sync and data portability
 
 - [ ] **Open widget details on tap.** Let users tap built-in and custom dashboard widgets to see a larger view, the date range, and the transactions or breakdown behind the numbers.
