@@ -8,9 +8,11 @@
 
 **Suggested pre-release check.** Start with a fresh install connected to a Google Sheets v5 workbook. Create, edit, delete, and find transactions offline, including at least one non-EUR transaction. Reconnect and verify that sync preserves amounts and currencies without losing or duplicating entries.
 
-## v1.1 Background refresh
+## v1.1 Background refresh and Home Screen widgets
 
 - [ ] **Refresh in the background.** Refresh the configured sync provider when iOS grants background time. Catch up when the app reopens, including after a force quit. [Apple’s background refresh guidance](https://developer.apple.com/forums/thread/721584)
+
+- [ ] **Expose dashboard widgets on the iOS Home Screen.** Let users add any built-in or custom dashboard widget through WidgetKit and select the desired widget in the native configuration UI. Support numeric values, bar charts, and line charts with layouts appropriate to the widget size. Reuse calculated dashboard results through a shared App Group cache, refresh after local changes and synchronization, and handle deleted widgets and date-range changes. Verify App Group entitlements and extension signing with the free Personal Team on a physical device before implementation, and ensure automatic deployment renews both provisioning profiles as needed.
 
 ## v2.0 Sync and data portability
 
