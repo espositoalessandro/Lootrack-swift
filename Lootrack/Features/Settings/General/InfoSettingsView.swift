@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 struct InfoSettingsView: View {
@@ -12,9 +13,13 @@ struct InfoSettingsView: View {
     var body: some View {
         List {
             Section {
-                LabeledContent("Version", value: BuildInfo.version)
-                LabeledContent("Build", value: BuildInfo.buildNumber)
-                LabeledContent("Commit", value: BuildInfo.commitSHA)
+                if let displayVersion {
+                    LabeledContent("Version", value: displayVersion)
+                }
+
+                if let buildNumber = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
+                    LabeledContent("Build", value: buildNumber)
+                }
             }
 
             #if DEBUG && os(iOS) && !targetEnvironment(macCatalyst)
@@ -37,6 +42,20 @@ struct InfoSettingsView: View {
         }
         .navigationTitle("Info")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var displayVersion: String? {
+        guard let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String else {
+            return nil
+        }
+
+        let majorMinor = version.split(separator: ".").prefix(2).joined(separator: ".")
+        guard let suffix = Bundle.main.object(forInfoDictionaryKey: "LootrackReleaseSuffix") as? String,
+              !suffix.isEmpty else {
+            return "v\(majorMinor)"
+        }
+
+        return "v\(majorMinor)-\(suffix)"
     }
 
     #if DEBUG && os(iOS) && !targetEnvironment(macCatalyst)

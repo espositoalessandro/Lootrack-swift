@@ -7,7 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		312FDFC730359BF500B6007D /* BuildInfo.generated.swift in Sources */ = {isa = PBXBuildFile; fileRef = 312FDFC830359BF500B6007D /* BuildInfo.generated.swift */; };
 		312FE036303712C800B6007D /* .swiftformat in Resources */ = {isa = PBXBuildFile; fileRef = 312FE035303712BD00B6007D /* .swiftformat */; };
 		312FE03A303713D800B6007D /* setup-dev-tools.sh in Resources */ = {isa = PBXBuildFile; fileRef = 312FE038303713D800B6007D /* setup-dev-tools.sh */; };
 		312FE03B303713D800B6007D /* Brewfile in Resources */ = {isa = PBXBuildFile; fileRef = 312FE037303713D800B6007D /* Brewfile */; };
@@ -17,9 +16,6 @@
 
 /* Begin PBXFileReference section */
 		312FDFBA30358F1300B6007D /* .gitignore */ = {isa = PBXFileReference; lastKnownFileType = text; path = .gitignore; sourceTree = "<group>"; };
-		312FDFC830359BF500B6007D /* BuildInfo.generated.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildInfo.generated.swift; sourceTree = "<group>"; };
-		312FDFC930359BF500B6007D /* generate-build-info.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "generate-build-info.sh"; sourceTree = "<group>"; };
-		312FDFCA30359BF500B6007D /* stamp-bundle-version.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "stamp-bundle-version.sh"; sourceTree = "<group>"; };
 		312FE035303712BD00B6007D /* .swiftformat */ = {isa = PBXFileReference; lastKnownFileType = text; path = .swiftformat; sourceTree = "<group>"; };
 		312FE037303713D800B6007D /* Brewfile */ = {isa = PBXFileReference; lastKnownFileType = text; path = Brewfile; sourceTree = "<group>"; };
 		312FE038303713D800B6007D /* setup-dev-tools.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "setup-dev-tools.sh"; sourceTree = "<group>"; };
@@ -58,16 +54,6 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		312FDFB530358ED800B6007D /* Versioning */ = {
-			isa = PBXGroup;
-			children = (
-				312FDFC930359BF500B6007D /* generate-build-info.sh */,
-				312FDFCA30359BF500B6007D /* stamp-bundle-version.sh */,
-				312FDFC830359BF500B6007D /* BuildInfo.generated.swift */,
-			);
-			path = Versioning;
-			sourceTree = "<group>";
-		};
 		312FE039303713D800B6007D /* Scripts */ = {
 			isa = PBXGroup;
 			children = (
@@ -83,7 +69,6 @@
 				312FDFBA30358F1300B6007D /* .gitignore */,
 				312FE037303713D800B6007D /* Brewfile */,
 				312FE039303713D800B6007D /* Scripts */,
-				312FDFB530358ED800B6007D /* Versioning */,
 				31626FB8302E146800F885C8 /* Lootrack */,
 				31626FB7302E146800F885C8 /* Products */,
 			);
@@ -104,11 +89,9 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 31626FC1302E146900F885C8 /* Build configuration list for PBXNativeTarget "Lootrack" */;
 			buildPhases = (
-				312FDFC2303596F300B6007D /* Generate Build Info */,
 				31626FB2302E146800F885C8 /* Sources */,
 				31626FB3302E146800F885C8 /* Frameworks */,
 				31626FB4302E146800F885C8 /* Resources */,
-				312FDFC630359BF500B6007D /* Stamp Bundle Version */,
 			);
 			buildRules = (
 			);
@@ -173,44 +156,10 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
-/* Begin PBXShellScriptBuildPhase section */
-		312FDFC2303596F300B6007D /* Generate Build Info */ = {
-			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
-			name = "Generate Build Info";
-			outputPaths = (
-				"$(SRCROOT)/Versioning/BuildInfo.generated.swift",
-				"$(SRCROOT)/Versioning/Version.generated.env",
-			);
-			shellPath = /bin/sh;
-			shellScript = (
-				"# Type a script or drag a script file from your workspace to insert its path.",
-				"/bin/sh \"${SRCROOT}/Versioning/generate-build-info.sh\"",
-				"",
-			);
-		};
-		312FDFC630359BF500B6007D /* Stamp Bundle Version */ = {
-			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
-			inputPaths = (
-				"$(SRCROOT)/Versioning/Version.generated.env",
-				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
-			);
-			name = "Stamp Bundle Version";
-			shellPath = /bin/sh;
-			shellScript = (
-				"# Type a script or drag a script file from your workspace to insert its path.",
-				"/bin/sh \"${SRCROOT}/Versioning/stamp-bundle-version.sh\"",
-				"",
-			);
-		};
-/* End PBXShellScriptBuildPhase section */
-
 /* Begin PBXSourcesBuildPhase section */
 		31626FB2302E146800F885C8 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			files = (
-				312FDFC730359BF500B6007D /* BuildInfo.generated.swift in Sources */,
 			);
 		};
 /* End PBXSourcesBuildPhase section */
@@ -343,13 +292,13 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 180;
 				DEVELOPMENT_TEAM = S949Q98CLJ;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Lootrack/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Lootrack v1.0-beta";
+				INFOPLIST_KEY_CFBundleDisplayName = Lootrack;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.finance";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -360,7 +309,8 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = "1.0.0-beta";
+				LOOTRACK_RELEASE_SUFFIX = beta;
+				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.alessandroesposito.Lootrack;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -379,13 +329,13 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 180;
 				DEVELOPMENT_TEAM = S949Q98CLJ;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Lootrack/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Lootrack v1.0-beta";
+				INFOPLIST_KEY_CFBundleDisplayName = Lootrack;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.finance";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -396,7 +346,8 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = "1.0.0-beta";
+				LOOTRACK_RELEASE_SUFFIX = beta;
+				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.alessandroesposito.Lootrack;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
