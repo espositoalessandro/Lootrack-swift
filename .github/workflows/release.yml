@@ -12,6 +12,10 @@ jobs:
     if: ${{ !github.event.deleted }}
     runs-on: xcode-27
     timeout-minutes: 30
+    outputs:
+      tag: ${{ steps.bundle.outputs.tag }}
+      build_number: ${{ steps.bundle.outputs.build_number }}
+      prerelease: ${{ steps.bundle.outputs.prerelease }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -21,6 +25,7 @@ jobs:
         run: /bin/bash Scripts/prepare-currency-table.sh
 
       - name: Build Lootrack
+        id: bundle
         run: |
           build_number=$((180 + GITHUB_RUN_NUMBER))
           xcodebuild \
@@ -33,6 +38,72 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CURRENT_PROJECT_VERSION="$build_number" \
             build
-          bundle="$RUNNER_TEMP/Lootrack/Build/Products/Debug-iphoneos/Lootrack.app"
-          test "$(plutil -extract CFBundleVersion raw -o - "$bundle/Info.plist")" = "$build_number"
-          printf 'Validated Lootrack build **%s**.\n' "$build_number" >> "$GITHUB_STEP_SUMMARY"
+          plist="$RUNNER_TEMP/Lootrack/Build/Products/Debug-iphoneos/Lootrack.app/Info.plist"
+          version="$(plutil -extract CFBundleShortVersionString raw -o - "$plist")"
+          bundle_build="$(plutil -extract CFBundleVersion raw -o - "$plist")"
+          suffix="$(plutil -extract LootrackReleaseSuffix raw -o - "$plist" 2>/dev/null || true)"
+
+          test "$bundle_build" = "$build_number"
+          if [[ ! "$version" =~ ^([0-9]+)\.([0-9]+)\.[0-9]+$ ]]; then
+            echo "Invalid bundle version: $version" >&2
+            exit 1
+          fi
+          tag="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.$bundle_build"
+          prerelease=false
+          if [[ -n "$suffix" ]]; then
+            if [[ ! "$suffix" =~ ^[A-Za-z0-9]+([.-][A-Za-z0-9]+)*$ ]]; then
+              echo 'Invalid LootrackReleaseSuffix in the built app.' >&2
+              exit 1
+            fi
+            tag="$tag-$suffix"
+            prerelease=true
+          fi
+
+          {
+            printf 'tag=%s\n' "$tag"
+            printf 'build_number=%s\n' "$bundle_build"
+            printf 'prerelease=%s\n' "$prerelease"
+          } >> "$GITHUB_OUTPUT"
+          printf 'Validated Lootrack build **%s** for tag **%s**.\n' "$bundle_build" "$tag" >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
+          BUILD_NUMBER: ${{ needs.build.outputs.build_number }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+        run: |
+          ref="refs/tags/$RELEASE_TAG"
+          tag_refs="$(git ls-remote "https://github.com/$GH_REPO.git" "$ref" "$ref^{}")"
+          tagged_commit="$(awk -v ref="$ref" '
+            $2 == ref { tag = $1 }
+            $2 == ref "^{}" { commit = $1 }
+            END { print (commit == "" ? tag : commit) }
+          ' <<< "$tag_refs")"
+
+          if [[ -z "$tagged_commit" ]]; then
+            gh api "repos/$GH_REPO/git/refs" --method POST -f ref="$ref" -f sha="$GITHUB_SHA" --silent
+          elif [[ "$tagged_commit" != "$GITHUB_SHA" ]]; then
+            echo "Tag $RELEASE_TAG already points to a different commit." >&2
+            exit 1
+          fi
+
+          if [[ "$(gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft' 2>/dev/null || true)" == false ]]; then
+            echo "Release $RELEASE_TAG is already published."
+            exit 0
+          fi
+
+          release_flags=()
+          if [[ "$PRERELEASE" == true ]]; then
+            release_flags+=(--prerelease --latest=false)
+          fi
+          notes="Lootrack build $BUILD_NUMBER passed the Xcode build check. See Actions run #$GITHUB_RUN_NUMBER."
+          gh release create "$RELEASE_TAG" --verify-tag --title "$RELEASE_TAG" --notes "$notes" "${release_flags[@]}"
